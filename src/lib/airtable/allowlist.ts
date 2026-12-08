@@ -60,6 +60,29 @@ export const TABLES = {
 
 export type TableKey = keyof typeof TABLES;
 
+// Owner quotes (stage 1, 30 Nov 2026): the sell-side figures needed to quote insulation and
+// heating/cooling. What the owner pays, the VEU discount and Blain's own wording only; never
+// supplier cost, margin or the Supplier quotes table. Synced into work_order_prices, which only
+// admins can read (supabase/migrations/20261130000001_owner_quotes.sql). Kept out of TABLES so
+// none of it can reach the mirror tables landlords and agencies will read.
+export const QUOTE_TABLES = {
+  workOrderPrices: {
+    tableId: "tblTzwknkrpee6XUG",
+    fields: {
+      clientPriceIncGst: "fldw0Yq0RLea4qc6L", // Work Orders: Client Price (Inc GST), lookup of the Accepted quote
+      veuDiscountIncGst: "fldE7wKYrUvxvlp6p", // Work Orders: VEU Discount (Inc GST), lookup of the Accepted quote
+      quoteDescription: "fldaPCmFVSCSKDOqU", // Work Orders: Quote Description (Blain's landlord-facing words)
+    },
+  },
+} as const;
+
+export type QuoteTableKey = keyof typeof QUOTE_TABLES;
+export type AnyTableKey = TableKey | QuoteTableKey;
+
+export function tableDef(key: AnyTableKey): { tableId: string; fields: Record<string, string> } {
+  return key in TABLES ? TABLES[key as TableKey] : QUOTE_TABLES[key as QuoteTableKey];
+}
+
 // Never requested. Listed so the tests can prove none of them is in TABLES.
 export const FORBIDDEN_TABLE_IDS = [
   "tbltrTGPVz11nE2Dg", // Supplier quotes (quoted amounts, margin %, client price ex/inc GST)
@@ -68,7 +91,7 @@ export const FORBIDDEN_TABLE_IDS = [
 export const FORBIDDEN_FIELD_IDS = [
   "fldFdbrFbXMqUDOvp", // Work Orders: Final Cost (Ex GST)
   "fldLnouX94JgdUkMf", // Work Orders: Subsidy Amount
-  "fldw0Yq0RLea4qc6L", // Work Orders: Client Price (Inc GST) — Phase 3 only
+  "fldw0Yq0RLea4qc6L", // Work Orders: Client Price (Inc GST): only via QUOTE_TABLES (admin only)
   "fld0ze3EBQYCfTKTC", // Work Orders: Winning Supplier (lookup via Supplier quotes)
   "fldMGsVPh0gaDScwj", // Work Orders: Accepted quote count
   "fldPD13Ae5XXrWEAw", // Work Orders: Supplier quotes (link)
@@ -81,6 +104,6 @@ export const FORBIDDEN_FIELD_IDS = [
   "fldE1sZXEqeyzJ0fL", // Supplier: Supplier quotes (link)
 ];
 
-export function fieldIds(table: TableKey): string[] {
-  return Object.values(TABLES[table].fields);
+export function fieldIds(table: AnyTableKey): string[] {
+  return Object.values(tableDef(table).fields);
 }

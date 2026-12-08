@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { FORBIDDEN_FIELD_IDS, FORBIDDEN_TABLE_IDS, TABLES, fieldIds, type TableKey } from "@/lib/airtable/allowlist";
+import { FORBIDDEN_FIELD_IDS, FORBIDDEN_TABLE_IDS, QUOTE_TABLES, TABLES, fieldIds, type TableKey } from "@/lib/airtable/allowlist";
+import { mapWorkOrderPrices } from "@/lib/airtable/map";
+
+// Owner quotes (30 Nov 2026): the only sell-side fields allowed, all into an admin-only table.
+const QUOTE_ALLOWED = ["fldw0Yq0RLea4qc6L", "fldE7wKYrUvxvlp6p", "fldaPCmFVSCSKDOqU"];
+
+describe("owner-quote allowlist", () => {
+  it("is exactly Client Price (Inc GST), VEU Discount (Inc GST) and Quote Description on Work Orders", () => {
+    expect(Object.keys(QUOTE_TABLES)).toEqual(["workOrderPrices"]);
+    expect(QUOTE_TABLES.workOrderPrices.tableId).toBe(TABLES.workOrders.tableId);
+    expect(fieldIds("workOrderPrices").sort()).toEqual([...QUOTE_ALLOWED].sort());
+  });
+
+  it("never reaches supplier cost, margin or the Supplier quotes table", () => {
+    expect(FORBIDDEN_TABLE_IDS).not.toContain(QUOTE_TABLES.workOrderPrices.tableId);
+    const stillForbidden = FORBIDDEN_FIELD_IDS.filter((f) => !QUOTE_ALLOWED.includes(f));
+    for (const id of fieldIds("workOrderPrices")) expect(stillForbidden).not.toContain(id);
+    for (const key of Object.keys(QUOTE_TABLES.workOrderPrices.fields)) expect(key).not.toMatch(/cost|margin|supplier|amount/i);
+  });
+
+  it("maps one accepted quote, and refuses to guess when there are several", () => {
+    const f = QUOTE_TABLES.workOrderPrices.fields;
+    const one = mapWorkOrderPrices({ id: "recW1", createdTime: "", fields: { [f.clientPriceIncGst]: [3300], [f.veuDiscountIncGst]: [0] } }, "t");
+    expect(one).toMatchObject({ client_price_inc_gst: 3300, veu_discount_inc_gst: null, price_note: null });
+    const two = mapWorkOrderPrices({ id: "recW1", createdTime: "", fields: { [f.clientPriceIncGst]: [3300, 4400] } }, "t");
+    expect(two).toMatchObject({ client_price_inc_gst: null, price_note: "2 accepted supplier quotes in Airtable" });
+  });
+});
 
 const tables = Object.keys(TABLES) as TableKey[];
 

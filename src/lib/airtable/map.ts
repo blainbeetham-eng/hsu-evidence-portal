@@ -1,7 +1,35 @@
 // Airtable record -> portal row. Pure functions, so they can be tested without
 // a network or database.
-import { TABLES } from "./allowlist";
+import { QUOTE_TABLES, TABLES } from "./allowlist";
 import type { AirtableRecord } from "./fetch";
+
+const Q = QUOTE_TABLES.workOrderPrices.fields;
+
+/** Lookup fields come back as arrays; a plain number is accepted too. */
+function numbers(v: unknown): number[] {
+  const arr = Array.isArray(v) ? v : v === undefined || v === null ? [] : [v];
+  return arr.filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+}
+
+/**
+ * Owner-quote figures for one Work Order (admin-only table). Client Price and VEU discount are
+ * lookups of the Accepted supplier quote, so normally one value each; with more than one
+ * Accepted quote both are left empty and a note says why, so nothing is quoted from a guess.
+ */
+export function mapWorkOrderPrices(r: AirtableRecord, syncedAt: string) {
+  const prices = numbers(r.fields[Q.clientPriceIncGst]);
+  const veu = numbers(r.fields[Q.veuDiscountIncGst]);
+  const clash = prices.length > 1;
+  return {
+    id: r.id,
+    client_price_inc_gst: !clash && prices.length === 1 ? prices[0] : null,
+    veu_discount_inc_gst: !clash && veu.length === 1 && veu[0] > 0 ? veu[0] : null,
+    quote_description: text(r.fields[Q.quoteDescription]),
+    price_note: clash ? `${prices.length} accepted supplier quotes in Airtable` : null,
+    synced_at: syncedAt,
+    removed_at: null,
+  };
+}
 
 const F = {
   agencies: TABLES.agencies.fields,

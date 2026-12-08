@@ -278,12 +278,26 @@ describe("work_order_facets (filter values)", () => {
 });
 
 describe("schema", () => {
-  it("has no cost, margin, price, quote or subsidy columns", async () => {
+  // Owner quotes (30 Nov 2026) are the one exception: sell prices in four admin-only tables
+  // (tests/db/owner-quotes.test.ts proves no one else can read them). Still no cost or margin anywhere.
+  const OWNER_QUOTE_TABLES = ["work_order_prices", "quote_settings", "quotes", "quote_events"];
+
+  it("has no cost, margin, price, quote or subsidy columns outside the admin-only quote tables", async () => {
     const res = await db.query<{ col: string }>(`
       select table_name || '.' || column_name as col
       from information_schema.columns
       where table_schema = 'public'
         and column_name ~* '(cost|margin|price|quote|amount|subsidy|xero)'
+        and table_name <> all ($1)
+    `, [OWNER_QUOTE_TABLES]);
+    expect(res.rows).toEqual([]);
+  });
+
+  it("has no cost or margin columns anywhere, quote tables included", async () => {
+    const res = await db.query<{ col: string }>(`
+      select table_name || '.' || column_name as col
+      from information_schema.columns
+      where table_schema = 'public' and column_name ~* '(cost|margin|supplier_quote|xero)'
     `);
     expect(res.rows).toEqual([]);
   });

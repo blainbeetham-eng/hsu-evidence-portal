@@ -173,6 +173,10 @@ export default async function PropertyPage({
             <Link className="button" href={`/visit/${id}`}>Quote visit: measurements and photos</Link>{" "}
             <span className="muted small">Phone-friendly. Photos stay hidden from landlords and agencies.</span>
           </p>
+          <p>
+            <Link className="button secondary" href={`/properties/${id}/quote`}>Owner quote</Link>{" "}
+            <span className="muted small">Build and issue the quote from the quote visit and Airtable. Admin only; nothing is sent.</span>
+          </p>
           {driveFolders.length > 0 ? (
             driveFolders.map((w) => (
               <ImportButton

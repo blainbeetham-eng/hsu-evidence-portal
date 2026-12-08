@@ -16,6 +16,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <Link href="/review">Review</Link>
           <Link href="/inbox">Inbox</Link>
           <Link href="/field-team">Field team</Link>
+          <Link href="/quotes/settings">Quote settings</Link>
         </nav>
         <span className="who">{viewer.email}</span>
         <form action={signOut}>

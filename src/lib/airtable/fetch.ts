@@ -1,4 +1,4 @@
-import { AIRTABLE_BASE_ID, TABLES, fieldIds, type TableKey } from "./allowlist";
+import { AIRTABLE_BASE_ID, fieldIds, tableDef, type AnyTableKey } from "./allowlist";
 
 export type AirtableRecord = {
   id: string;
@@ -20,11 +20,11 @@ const MAX_RETRIES = 2;
  * Throws UnexpectedFieldsError if Airtable returns anything else.
  */
 export async function fetchTable(
-  table: TableKey,
+  table: AnyTableKey,
   token: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<AirtableRecord[]> {
-  const { tableId } = TABLES[table];
+  const { tableId } = tableDef(table);
   const allowed = new Set(fieldIds(table));
   const records: AirtableRecord[] = [];
   let offset: string | undefined;

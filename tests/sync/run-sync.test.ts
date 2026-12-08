@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fetchTable, UnexpectedFieldsError, type AirtableRecord } from "@/lib/airtable/fetch";
-import { TABLES, type TableKey } from "@/lib/airtable/allowlist";
+import { QUOTE_TABLES, TABLES, type AnyTableKey } from "@/lib/airtable/allowlist";
 import { runSync, type MirrorTable, type Row, type SyncStore } from "@/lib/sync/run-sync";
 
 const F = TABLES;
@@ -9,7 +9,7 @@ function rec(id: string, fields: Record<string, unknown>): AirtableRecord {
   return { id, createdTime: "2026-10-01T00:00:00.000Z", fields };
 }
 
-const AIRTABLE: Record<TableKey, AirtableRecord[]> = {
+const AIRTABLE: Record<AnyTableKey, AirtableRecord[]> = {
   agencies: [rec("recA1", { [F.agencies.fields.name]: "Marshall White" })],
   suppliers: [rec("recS1", { [F.suppliers.fields.name]: "Batt Co", [F.suppliers.fields.email]: "jobs@batt.co" })],
   contacts: [
@@ -37,11 +37,18 @@ const AIRTABLE: Record<TableKey, AirtableRecord[]> = {
       [F.workOrders.fields.testData]: true,
     }),
   ],
+  workOrderPrices: [
+    rec("recW1", {
+      [QUOTE_TABLES.workOrderPrices.fields.clientPriceIncGst]: [3300],
+      [QUOTE_TABLES.workOrderPrices.fields.veuDiscountIncGst]: [1100],
+      [QUOTE_TABLES.workOrderPrices.fields.quoteDescription]: "R5.0 batts",
+    }),
+  ],
 };
 
 function memoryStore(initial: Partial<Record<MirrorTable, Row[]>> = {}) {
   const tables = new Map<MirrorTable, Map<string, Row>>();
-  for (const t of ["agencies", "supplier_orgs", "contacts", "properties", "work_orders"] as MirrorTable[]) {
+  for (const t of ["agencies", "supplier_orgs", "contacts", "properties", "work_orders", "work_order_prices"] as MirrorTable[]) {
     tables.set(t, new Map((initial[t] ?? []).map((r) => [r.id, r])));
   }
   const runs: Record<number, unknown> = {};
@@ -61,7 +68,7 @@ function memoryStore(initial: Partial<Record<MirrorTable, Row[]>> = {}) {
   return { store, tables, runs };
 }
 
-const fakeFetch = (data = AIRTABLE) => async (t: TableKey) => data[t];
+const fakeFetch = (data = AIRTABLE) => async (t: AnyTableKey) => data[t];
 
 describe("runSync", () => {
   it("maps and writes every mirror table", async () => {
@@ -79,6 +86,16 @@ describe("runSync", () => {
     expect(tables.get("work_orders")!.get("recW1")).toMatchObject({ property_id: "recP1", is_test: true });
   });
 
+  it("puts owner-quote prices only in the admin-only work_order_prices table", async () => {
+    const { store, tables } = memoryStore();
+    await runSync({ trigger: "test", token: "x", store, fetchTable: fakeFetch() });
+    expect(tables.get("work_order_prices")!.get("recW1")).toMatchObject({
+      client_price_inc_gst: 3300, veu_discount_inc_gst: 1100, quote_description: "R5.0 batts", price_note: null,
+    });
+    const wo = tables.get("work_orders")!.get("recW1")!;
+    for (const k of Object.keys(wo)) expect(k).not.toMatch(/price|veu|quote|cost|margin/i);
+  });
+
   it("marks rows that disappeared from Airtable as removed, and restores them if they return", async () => {
     const { store, tables } = memoryStore({
       properties: [{ id: "recGone", address: "old", synced_at: "2026-01-01T00:00:00.000Z", removed_at: null }],
@@ -94,7 +111,7 @@ describe("runSync", () => {
 
   it("writes nothing when a later table fails", async () => {
     const { store, tables, runs } = memoryStore();
-    const failing = async (t: TableKey) => {
+    const failing = async (t: AnyTableKey) => {
       if (t === "workOrders") throw new UnexpectedFieldsError(["tblTzwknkrpee6XUG.fldFdbrFbXMqUDOvp"]);
       return AIRTABLE[t];
     };
