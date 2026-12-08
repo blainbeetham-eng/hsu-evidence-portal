@@ -10,7 +10,7 @@ import type { QuoteSnapshot } from "@/lib/quote-pdf";
 import { syncNow } from "../../../actions";
 import { SyncButton } from "../../../sync-button";
 import { loadQuoteContext } from "./context";
-import { QuoteBuilder, WithdrawButton } from "./builder";
+import { CopyLinkButton, QuoteBuilder, WithdrawButton } from "./builder";
 
 export const metadata = { title: "Quote — HomeStar Evidence Portal" };
 
@@ -101,6 +101,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
                   <td>{money(snap.priced.totalCents)}</td>
                   <td className="row">
                     {q.pdf_path && pdfUrl.get(q.pdf_path) && <a href={pdfUrl.get(q.pdf_path)} target="_blank" rel="noreferrer">PDF</a>}
+                    {q.status === "issued" && <CopyLinkButton propertyId={id} quoteId={q.id} />}
                     {q.status === "issued" && <WithdrawButton propertyId={id} quoteId={q.id} />}
                   </td>
                 </tr>

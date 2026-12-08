@@ -162,3 +162,24 @@ export async function withdrawQuote(propertyId: string, quoteId: string): Promis
   revalidatePath(`/properties/${propertyId}/quote`);
   return { ok: true, message: "Quote withdrawn." };
 }
+
+/**
+ * A link to an issued quote's PDF for the owner (Blain, 8 Dec 2026). It's a signed Storage URL that
+ * works without logging in until the quote's validity ends; it can't be cancelled early, so
+ * withdrawing a quote doesn't stop a link already sent. The owner page with cancellable links is stage 3.
+ */
+export async function quoteLink(propertyId: string, quoteId: string): Promise<ActionResult & { url?: string }> {
+  const viewer = await requireAdmin();
+  const supabase = await createClient();
+  const { data: q } = await supabase.from("quotes").select("id, property_id, status, pdf_path, valid_until").eq("id", quoteId).maybeSingle();
+  if (!q || q.property_id !== propertyId || !q.pdf_path) return { ok: false, message: "Quote not found." };
+  if (q.status !== "issued") return { ok: false, message: "Only an issued quote can be linked." };
+  // Until the end of the last valid day in Melbourne (about 1 pm UTC).
+  const [y, m, d] = (q.valid_until as string).split("-").map(Number);
+  const seconds = Math.floor((Date.UTC(y, m - 1, d, 13) - Date.now()) / 1000);
+  if (seconds < 3600) return { ok: false, message: "This quote has expired. Issue a new version." };
+  const { data, error } = await supabase.storage.from("evidence").createSignedUrl(q.pdf_path as string, seconds);
+  if (error || !data) return { ok: false, message: `Couldn't make the link: ${error?.message ?? "unknown error"}` };
+  await event(supabase, q.id, viewer.userId, "link_created", { expiresInSeconds: seconds });
+  return { ok: true, message: `Link copied. It opens the PDF until ${formatDate(q.valid_until as string)}, and can't be cancelled before then.`, url: data.signedUrl };
+}

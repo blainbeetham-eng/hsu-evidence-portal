@@ -2,7 +2,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { GAS_CHECK_DEFAULT_CENTS, money, priceQuote, showerMargin, suggestedHours, type DraftQuote, type DraftSection, type QuoteSettings, type SupplierPrice } from "@/lib/quote-pricing";
 import type { ActionResult } from "../actions";
-import { issueQuote, previewQuotePdf, resetQuoteDraft, saveQuoteDraft, withdrawQuote } from "./actions";
+import { issueQuote, previewQuotePdf, quoteLink, resetQuoteDraft, saveQuoteDraft, withdrawQuote } from "./actions";
 
 // Owner quote builder (stage 1). The preview uses the same pricing code as Issue.
 
@@ -236,6 +236,33 @@ export function WithdrawButton({ propertyId, quoteId }: { propertyId: string; qu
     <>
       <button className="secondary" disabled={pending} onClick={() => { if (confirm("Withdraw this quote? It can no longer be accepted.")) start(async () => setResult(await withdrawQuote(propertyId, quoteId))); }}>Withdraw</button>
       <Result r={result} />
+    </>
+  );
+}
+
+/** Copies a link to the issued quote's PDF, for sending to the owner instead of an attachment. */
+export function CopyLinkButton({ propertyId, quoteId }: { propertyId: string; quoteId: string }) {
+  const [pending, start] = useTransition();
+  const [result, setResult] = useState<(ActionResult & { url?: string }) | null>(null);
+  const [copied, setCopied] = useState(false);
+  const make = () =>
+    start(async () => {
+      const r = await quoteLink(propertyId, quoteId);
+      let ok = false;
+      if (r.url) { try { await navigator.clipboard.writeText(r.url); ok = true; } catch { ok = false; } }
+      setCopied(ok);
+      setResult(r);
+    });
+  return (
+    <>
+      <button className="secondary" disabled={pending} onClick={make}>{pending ? "Working…" : "Copy link"}</button>
+      {result && !result.ok && <Result r={result} />}
+      {result?.ok && result.url && (
+        <span className="small">
+          {copied ? result.message : "Copy this link:"}{" "}
+          {!copied && <input readOnly value={result.url} onFocus={(e) => e.target.select()} style={{ width: "16rem" }} />}
+        </span>
+      )}
     </>
   );
 }
