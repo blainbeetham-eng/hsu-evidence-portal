@@ -21,6 +21,7 @@ export type QuoteSettings = {
   materialsMarkupPct: number;
   draughtMarginPct: number;
   showerheadCents: number;
+  gasCheckCents?: number; // pre-draughtproofing gas safety check, ex GST, margin included (8 Dec 2026); older rate cards lack it
   validityDays: number;
   depositDays: number;
   accreditedPersons: Record<string, { name: string; abn: string }>;
@@ -34,6 +35,8 @@ export type DraftSection =
   | {
       type: "draughtproofing"; workOrderId: string; include: boolean; title: string; description: string;
       hours: number; marginPct: number; items: DraughtItem[]; vents: number;
+      // Gas appliances, no gas safety check in the last 6 months and none due before the next lease: adds its own line.
+      gasCheck?: boolean;
     }
   | { type: "showerhead"; workOrderId: string; include: boolean; title: string; description: string; count: number; locations?: string[] }
   | { type: "supplier"; workOrderId: string; include: boolean; title: string; description: string; activity: string };
@@ -109,6 +112,12 @@ export function apKey(activity: string): string | null {
   return null;
 }
 
+/** Pre-draughtproofing gas safety check (Blain, 8 Dec 2026): $240 ex GST unless the rate card says otherwise. */
+export const GAS_CHECK_DEFAULT_CENTS = 24000;
+export const GAS_CHECK_TITLE = "Pre-draughtproofing gas safety check";
+const GAS_CHECK_TEXT =
+  "Gas safety check of the home's gas appliances by a licensed gasfitter before draughtproofing, as no check has been done in the last 6 months and none is due before the next lease.";
+
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 /** "Weather seals to 3 external doors: Back door x2, Front door" */
 function withNames(head: string, list: { label: string; n: number }[]): string {
@@ -155,6 +164,12 @@ export function priceQuote(draft: DraftQuote, s: QuoteSettings, prices: Record<s
       if (sec.hours <= 0) problems.push(`${base.title}: hours must be more than 0.`);
       if (!sec.items.length && !sec.vents) problems.push(`${base.title}: nothing to seal. Add measurements on the quote visit page, or untick it.`);
       lines.push({ ...base, exGstCents: b.labourCents + b.materialsSellCents + b.marginCents, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: b });
+      if (sec.gasCheck) {
+        lines.push({
+          workOrderId: sec.workOrderId, title: GAS_CHECK_TITLE, description: GAS_CHECK_TEXT, spec: [],
+          exGstCents: s.gasCheckCents ?? GAS_CHECK_DEFAULT_CENTS, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: null,
+        });
+      }
     } else if (sec.type === "showerhead") {
       if (sec.count <= 0) problems.push(`${base.title}: how many showerheads?`);
       lines.push({ ...base, exGstCents: sec.count * s.showerheadCents, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: null });
@@ -283,7 +298,7 @@ export function parseDraft(input: unknown): DraftQuote {
         const i = (x ?? {}) as Record<string, unknown>;
         return { id: str(i.id, 60), label: str(i.label, 120), kind: i.kind === "window" ? "window" : "door", qty: Math.max(1, int(i.qty, 100)), metres: nonNeg(i.metres, 10000), sealer: i.sealer === "other" ? "other" : "vseal", sweeps: int(i.sweeps, 100) };
       });
-      sections.push({ type: "draughtproofing", ...common, hours: nonNeg(r.hours, 100), marginPct: nonNeg(r.marginPct, 500), items, vents: int(r.vents, 500) });
+      sections.push({ type: "draughtproofing", ...common, hours: nonNeg(r.hours, 100), marginPct: nonNeg(r.marginPct, 500), items, vents: int(r.vents, 500), gasCheck: r.gasCheck === true });
     } else if (r.type === "showerhead") {
       sections.push({ type: "showerhead", ...common, count: int(r.count, 100), locations: (Array.isArray(r.locations) ? r.locations.slice(0, 50) : []).map((l) => str(l, 120)) });
     } else if (r.type === "supplier") {

@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/dal";
-import type { QuoteSettings } from "@/lib/quote-pricing";
+import { GAS_CHECK_DEFAULT_CENTS, type QuoteSettings } from "@/lib/quote-pricing";
 
 export type SettingsResult = { ok: boolean; message: string };
 
@@ -31,6 +31,7 @@ function parseSettings(input: unknown): QuoteSettings | string {
     materialsMarkupPct: n(o.materialsMarkupPct, 0, 500),
     draughtMarginPct: n(o.draughtMarginPct, 0, 500),
     showerheadCents: n(o.showerheadCents, 0),
+    gasCheckCents: n(o.gasCheckCents ?? GAS_CHECK_DEFAULT_CENTS, 0),
     validityDays: n(o.validityDays, 1, 365),
     depositDays: n(o.depositDays, 1, 90),
     accreditedPersons: {

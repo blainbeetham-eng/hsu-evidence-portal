@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
-import { money, priceQuote, suggestedHours, type DraftQuote, type DraftSection, type QuoteSettings, type SupplierPrice } from "@/lib/quote-pricing";
+import { GAS_CHECK_DEFAULT_CENTS, money, priceQuote, suggestedHours, type DraftQuote, type DraftSection, type QuoteSettings, type SupplierPrice } from "@/lib/quote-pricing";
 import type { ActionResult } from "../actions";
 import { issueQuote, previewQuotePdf, resetQuoteDraft, saveQuoteDraft, withdrawQuote } from "./actions";
 
@@ -86,6 +86,13 @@ export function QuoteBuilder(props: {
                     <label>Margin % <input type="number" min={0} step={1} value={sec.marginPct} onChange={(e) => setSection(i, { marginPct: num(e.target.value) })} style={{ width: "6rem" }} /></label>
                     <label>Vents to seal <input type="number" min={0} step={1} value={sec.vents} onChange={(e) => setSection(i, { vents: Math.round(num(e.target.value)) })} style={{ width: "6rem" }} /></label>
                   </div>
+                  <label className="row">
+                    <input type="checkbox" checked={!!sec.gasCheck} onChange={(e) => setSection(i, { gasCheck: e.target.checked })} />
+                    <span>
+                      Add a pre-draughtproofing gas safety check ({money(s.gasCheckCents ?? GAS_CHECK_DEFAULT_CENTS)} ex GST, its own line)
+                      <span className="muted small"> when the home has gas, no check in the last 6 months, and none due before the next lease</span>
+                    </span>
+                  </label>
                   <p className="muted small">
                     Quote visit: {o.doors} door{o.doors === 1 ? "" : "s"}, {o.windows} window{o.windows === 1 ? "" : "s"} needing sealing. Rule suggests {suggestedHours(s, o.doors, o.windows)} hours ({s.crewLabel}, {money(s.crewRateCents)}/hr).
                   </p>

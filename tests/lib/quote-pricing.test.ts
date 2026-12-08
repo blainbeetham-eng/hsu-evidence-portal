@@ -147,7 +147,7 @@ describe("drafts", () => {
       depositCents: -10,
     });
     expect(d.sections).toHaveLength(1);
-    expect(d.sections[0]).toEqual({ type: "draughtproofing", workOrderId: "recDP", include: true, title: "DP", description: "", hours: 0, marginPct: 0, vents: 3, items: [{ id: "a", label: "", kind: "door", qty: 1, metres: 0, sealer: "vseal", sweeps: 2 }] });
+    expect(d.sections[0]).toEqual({ type: "draughtproofing", workOrderId: "recDP", include: true, title: "DP", description: "", hours: 0, marginPct: 0, vents: 3, gasCheck: false, items: [{ id: "a", label: "", kind: "door", qty: 1, metres: 0, sealer: "vseal", sweeps: 2 }] });
     expect(d.extras).toEqual([{ id: "extra-0", description: "Fee", amountCents: 1234 }]);
     expect(d.depositCents).toBeNull();
   });
@@ -176,5 +176,19 @@ describe("spec lines (this home's details under the description)", () => {
     const base = { type: "showerhead" as const, workOrderId: "s", include: true, title: "Showerheads", description: "" };
     expect(specLines({ ...base, count: 2, locations: ["Main bathroom", "Ensuite"] })).toEqual(["2 showerheads supplied and installed: Main bathroom, Ensuite"]);
     expect(specLines({ ...base, count: 3, locations: ["Main bathroom"] })).toEqual(["3 showerheads supplied and installed"]);
+  });
+});
+
+describe("pre-draughtproofing gas safety check", () => {
+  it("adds its own $240 ex GST line when ticked, and nothing when not", () => {
+    const s = S;
+    const sec = { type: "draughtproofing" as const, workOrderId: "w", include: true, title: "Draughtproofing", description: "Seals", hours: 2, marginPct: 25, vents: 0,
+      items: [{ id: "1", label: "Front door", kind: "door" as const, metres: 5, sealer: "vseal" as const, sweeps: 1 }] };
+    const without = priceQuote({ sections: [sec], extras: [], depositCents: null }, s, {});
+    const withCheck = priceQuote({ sections: [{ ...sec, gasCheck: true }], extras: [], depositCents: null }, s, {});
+    expect(withCheck.lines).toHaveLength(2);
+    expect(withCheck.lines[1]).toMatchObject({ title: "Pre-draughtproofing gas safety check", exGstCents: 24000 });
+    expect(withCheck.subtotalCents - without.subtotalCents).toBe(24000);
+    expect(priceQuote({ sections: [{ ...sec, gasCheck: true }], extras: [], depositCents: null }, { ...s, gasCheckCents: 26000 }, {}).lines[1].exGstCents).toBe(26000);
   });
 });

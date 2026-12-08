@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import type { QuoteSettings } from "@/lib/quote-pricing";
+import { GAS_CHECK_DEFAULT_CENTS, type QuoteSettings } from "@/lib/quote-pricing";
 import { saveQuoteSettings, type SettingsResult } from "./actions";
 
 // Dollar fields are edited in dollars and stored in cents.
@@ -69,6 +69,7 @@ export function SettingsForm({ initial }: { initial: QuoteSettings }) {
         <div className="row">
           {number("Draughtproofing margin % (default; change it on each quote)", s.draughtMarginPct, (v) => setS({ ...s, draughtMarginPct: v }))}
           {dollars("Showerhead, supplied and installed (margin included)", s.showerheadCents, (c) => setS({ ...s, showerheadCents: c }))}
+          {dollars("Pre-draughtproofing gas safety check (margin included)", s.gasCheckCents ?? GAS_CHECK_DEFAULT_CENTS, (c) => setS({ ...s, gasCheckCents: c }))}
         </div>
         <div className="row">
           {number("Quote valid for (days)", s.validityDays, (v) => setS({ ...s, validityDays: v }))}
