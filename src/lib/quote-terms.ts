@@ -3,7 +3,7 @@
 // false, every quote PDF says "Draft terms" and no quote may go to an owner (stage 3 checks this).
 // Change the wording here and bump TERMS_VERSION; an issued quote keeps the version it was issued with.
 
-export const TERMS_VERSION = "draft-2026-12-08";
+export const TERMS_VERSION = "draft-2026-12-08b";
 export const TERMS_REVIEWED = false;
 
 export const BUSINESS = {
@@ -34,7 +34,7 @@ export function quoteTerms(t: TermsInput): { n: number; title: string; body: str
     ["Who does the work", "HomeStar Upgrades is responsible for the works. We carry out draughtproofing and showerhead work ourselves and use qualified, licensed installers from our panel for insulation and heating/cooling. Products are installed to the manufacturer's instructions and the relevant Australian Standards."],
     ["Government rebates (VEU)", "Where a VEU discount is shown, it's provided by the Accredited Person named on that line and is already deducted from your price. The discount is available because the upgrade is expected to meet the Victorian Energy Upgrades program rules for your property and the product installed."],
     ["What you need to do for the rebate", "You agree to sign the Accredited Person's VEU assignment form (and any other program form they need) when asked; to give accurate information about the property (for example ownership, existing heating, and whether the property is a residence); and to allow the Accredited Person, or the Essential Services Commission or its auditors, to contact you and inspect the installation if the program requires it."],
-    ["If the rebate isn't approved", "If a VEU discount shown on this quote isn't approved, HomeStar Upgrades covers the difference and your price doesn't change."],
+    ["If the rebate isn't approved", "The VEU discount depends on the Accredited Person's claim being approved under the program rules. Before works start, we and the Accredited Person check that the property and product are expected to qualify; if they don't, we'll tell you and you can cancel at no cost. If a VEU discount shown on this quote isn't approved after the works are done, you pay the difference, and we'll invoice it with the written reasons. You pay nothing extra if it wasn't approved because of an error by HomeStar Upgrades, our installer or the Accredited Person."],
     ["Access", "You authorise HomeStar Upgrades and its installers to arrange access through your property manager and tenant. We'll agree a time with the tenant and give notice as the Residential Tenancies Act requires."],
     ["Deposit and payment", `${t.depositCents ? `The deposit of ${dollars(t.depositCents)} (inc GST) is payable within ${t.depositDays} days of acceptance, and works are booked once it's received. ` : ""}The invoice${t.depositCents ? " for the balance" : ""} is issued to you when the works are complete, and is payable within 30 days of the invoice date. Where ${agent} pays invoices on your behalf, we send the invoice to them to pay from your rental income; you remain responsible for payment.`],
     ["Warranty", "Products carry the manufacturer's warranty. For insulation and heating/cooling, the installer's workmanship warranty is shown on the line. These are in addition to your rights under the Australian Consumer Law, which can't be excluded."],

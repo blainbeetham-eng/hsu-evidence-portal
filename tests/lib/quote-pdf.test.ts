@@ -41,7 +41,8 @@ describe("quote PDF", () => {
     const body = snapshot.terms.map((t) => t.body).join(" ");
     expect(body).toMatch(/deposit of \$500\.00 \(inc GST\) is payable within 7 days/);
     expect(body).toMatch(/Marshall White/);
-    expect(body).toMatch(/HomeStar Upgrades covers the difference/);
+    expect(body).toMatch(/you pay the difference/);
+    expect(body).toMatch(/You pay nothing extra if it wasn't approved because of an error by HomeStar Upgrades/);
     expect(quoteTerms({ validityDays: 30, depositCents: null, depositDays: 7, agency: null, hasRebate: false }).map((t) => t.body).join(" ")).not.toMatch(/deposit/i);
   });
 });
