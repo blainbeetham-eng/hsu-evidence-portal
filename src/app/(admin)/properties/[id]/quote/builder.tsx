@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
-import { GAS_CHECK_DEFAULT_CENTS, money, priceQuote, suggestedHours, type DraftQuote, type DraftSection, type QuoteSettings, type SupplierPrice } from "@/lib/quote-pricing";
+import { GAS_CHECK_DEFAULT_CENTS, money, priceQuote, showerMargin, suggestedHours, type DraftQuote, type DraftSection, type QuoteSettings, type SupplierPrice } from "@/lib/quote-pricing";
 import type { ActionResult } from "../actions";
 import { issueQuote, previewQuotePdf, resetQuoteDraft, saveQuoteDraft, withdrawQuote } from "./actions";
 
@@ -145,9 +145,15 @@ export function QuoteBuilder(props: {
             })()}
 
             {sec.type === "showerhead" && (
-              <label>Showerheads ({money(s.showerheadCents)} each, supplied and installed)
-                <input type="number" min={0} step={1} value={sec.count} onChange={(e) => setSection(i, { count: Math.round(num(e.target.value)) })} style={{ width: "6rem" }} />
-              </label>
+              <div className="stack">
+                <div className="row">
+                  <label>Showerheads <input type="number" min={0} step={1} value={sec.count} onChange={(e) => setSection(i, { count: Math.round(num(e.target.value)) })} style={{ width: "6rem" }} /></label>
+                  <label>Margin % <input type="number" min={0} step={1} value={showerMargin(sec, s)} onChange={(e) => setSection(i, { marginPct: num(e.target.value) })} style={{ width: "6rem" }} /></label>
+                </div>
+                <p className="muted small">
+                  Only you see this: {sec.count} × {money(s.showerheadCents)} cost (supplied and installed) = {money(sec.count * s.showerheadCents)}, plus {showerMargin(sec, s)}% margin, rounded to the dollar.
+                </p>
+              </div>
             )}
 
             {sec.type === "supplier" && (() => {

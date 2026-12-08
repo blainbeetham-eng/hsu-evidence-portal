@@ -69,10 +69,14 @@ describe("draughtproofing", () => {
 });
 
 describe("showerheads and supplier work", () => {
-  it("prices showerheads at the flat rate, no margin added", () => {
-    const q = priceQuote(quote([{ type: "showerhead", workOrderId: "recSH", include: true, title: "Showerheads", description: "4-star", count: 2 }]), S, {});
-    expect(q.lines[0].exGstCents).toBe(28000);
-    expect(q.totalCents).toBe(30800);
+  it("prices showerheads at cost plus margin (10% default, editable per quote), whole dollars", () => {
+    const sec = { type: "showerhead" as const, workOrderId: "recSH", include: true, title: "Showerheads", description: "4-star", count: 2 };
+    const q = priceQuote(quote([sec]), S, {});
+    expect(q.lines[0].exGstCents).toBe(30800); // 2 x $140 x 1.10
+    expect(q.totalCents).toBe(33880);
+    expect(priceQuote(quote([{ ...sec, count: 1, marginPct: 30 }]), S, {}).lines[0].exGstCents).toBe(18200);
+    expect(priceQuote(quote([{ ...sec, count: 1, marginPct: 33 }]), S, {}).lines[0].exGstCents).toBe(18600); // $186.20 -> $186
+    expect(priceQuote(quote([{ ...sec, count: 1 }]), { ...S, showerheadMarginPct: 20 }, {}).lines[0].exGstCents).toBe(16800);
   });
 
   it("shows supplier work ex GST with the VEU discount and the Accredited Person", () => {

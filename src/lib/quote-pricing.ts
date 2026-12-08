@@ -20,7 +20,8 @@ export type QuoteSettings = {
   sweepCents: number;
   materialsMarkupPct: number;
   draughtMarginPct: number;
-  showerheadCents: number;
+  showerheadCents: number; // cost per showerhead, supplied and installed (Blain, 8 Dec 2026: $140 is cost, margin goes on top)
+  showerheadMarginPct?: number; // default margin on showerheads; older rate cards lack it (then 10%)
   gasCheckCents?: number; // pre-draughtproofing gas safety check, ex GST, margin included (8 Dec 2026); older rate cards lack it
   validityDays: number;
   depositDays: number;
@@ -38,7 +39,7 @@ export type DraftSection =
       // Gas appliances, no gas safety check in the last 6 months and none due before the next lease: adds its own line.
       gasCheck?: boolean;
     }
-  | { type: "showerhead"; workOrderId: string; include: boolean; title: string; description: string; count: number; locations?: string[] }
+  | { type: "showerhead"; workOrderId: string; include: boolean; title: string; description: string; count: number; locations?: string[]; marginPct?: number }
   | { type: "supplier"; workOrderId: string; include: boolean; title: string; description: string; activity: string };
 
 export type DraftExtra = { id: string; description: string; amountCents: number };
@@ -112,6 +113,11 @@ export function apKey(activity: string): string | null {
   return null;
 }
 
+export const SHOWERHEAD_MARGIN_DEFAULT_PCT = 10; // Blain, 8 Dec 2026
+/** This quote's showerhead margin: the quote's own, else the rate card's, else 10%. */
+export const showerMargin = (sec: { marginPct?: number }, s: QuoteSettings) =>
+  sec.marginPct ?? s.showerheadMarginPct ?? SHOWERHEAD_MARGIN_DEFAULT_PCT;
+
 /** Pre-draughtproofing gas safety check (Blain, 8 Dec 2026): $240 ex GST unless the rate card says otherwise. */
 export const GAS_CHECK_DEFAULT_CENTS = 24000;
 export const GAS_CHECK_TITLE = "Pre-draughtproofing gas safety check";
@@ -172,7 +178,10 @@ export function priceQuote(draft: DraftQuote, s: QuoteSettings, prices: Record<s
       }
     } else if (sec.type === "showerhead") {
       if (sec.count <= 0) problems.push(`${base.title}: how many showerheads?`);
-      lines.push({ ...base, exGstCents: sec.count * s.showerheadCents, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: null });
+      // Cost plus margin, rounded to the whole dollar like draughtproofing.
+      const costCents = sec.count * s.showerheadCents;
+      const pct = showerMargin(sec, s);
+      lines.push({ ...base, exGstCents: round((costCents * (1 + pct / 100)) / 100) * 100, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: null });
     } else {
       const p = prices[sec.workOrderId];
       if (!p || p.clientPriceIncGst === null) {
@@ -247,7 +256,7 @@ export function defaultDraft(
         hours: suggestedHours(s, doors, windows), marginPct: s.draughtMarginPct, items: ds, vents,
       });
     } else if (a.startsWith("shower")) {
-      sections.push({ type: "showerhead", workOrderId: w.id, include: true, title: "Showerheads", description: desc || DEFAULT_TEXT.showerhead, count: its.filter((i) => i.kind === "showerhead").length, locations: its.filter((i) => i.kind === "showerhead").map((i) => i.label) });
+      sections.push({ type: "showerhead", workOrderId: w.id, include: true, title: "Showerheads", description: desc || DEFAULT_TEXT.showerhead, marginPct: showerMargin({}, s), count: its.filter((i) => i.kind === "showerhead").length, locations: its.filter((i) => i.kind === "showerhead").map((i) => i.label) });
     } else {
       sections.push({ type: "supplier", workOrderId: w.id, include: true, title: activity, description: desc, activity });
     }
@@ -300,7 +309,7 @@ export function parseDraft(input: unknown): DraftQuote {
       });
       sections.push({ type: "draughtproofing", ...common, hours: nonNeg(r.hours, 100), marginPct: nonNeg(r.marginPct, 500), items, vents: int(r.vents, 500), gasCheck: r.gasCheck === true });
     } else if (r.type === "showerhead") {
-      sections.push({ type: "showerhead", ...common, count: int(r.count, 100), locations: (Array.isArray(r.locations) ? r.locations.slice(0, 50) : []).map((l) => str(l, 120)) });
+      sections.push({ type: "showerhead", ...common, count: int(r.count, 100), ...(r.marginPct === undefined ? {} : { marginPct: nonNeg(r.marginPct, 500) }), locations: (Array.isArray(r.locations) ? r.locations.slice(0, 50) : []).map((l) => str(l, 120)) });
     } else if (r.type === "supplier") {
       sections.push({ type: "supplier", ...common, activity: str(r.activity, 80) });
     }

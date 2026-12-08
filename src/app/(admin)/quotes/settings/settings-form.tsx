@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { GAS_CHECK_DEFAULT_CENTS, type QuoteSettings } from "@/lib/quote-pricing";
+import { GAS_CHECK_DEFAULT_CENTS, SHOWERHEAD_MARGIN_DEFAULT_PCT, type QuoteSettings } from "@/lib/quote-pricing";
 import { saveQuoteSettings, type SettingsResult } from "./actions";
 
 // Dollar fields are edited in dollars and stored in cents.
@@ -68,7 +68,8 @@ export function SettingsForm({ initial }: { initial: QuoteSettings }) {
         <strong>Margin, showerheads and quote terms</strong>
         <div className="row">
           {number("Draughtproofing margin % (default; change it on each quote)", s.draughtMarginPct, (v) => setS({ ...s, draughtMarginPct: v }))}
-          {dollars("Showerhead, supplied and installed (margin included)", s.showerheadCents, (c) => setS({ ...s, showerheadCents: c }))}
+          {dollars("Showerhead cost, supplied and installed", s.showerheadCents, (c) => setS({ ...s, showerheadCents: c }))}
+          {number("Showerhead margin % (default; change it on each quote)", s.showerheadMarginPct ?? SHOWERHEAD_MARGIN_DEFAULT_PCT, (v) => setS({ ...s, showerheadMarginPct: v }))}
           {dollars("Pre-draughtproofing gas safety check (margin included)", s.gasCheckCents ?? GAS_CHECK_DEFAULT_CENTS, (c) => setS({ ...s, gasCheckCents: c }))}
         </div>
         <div className="row">
