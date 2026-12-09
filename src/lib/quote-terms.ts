@@ -1,10 +1,13 @@
 // Owner quote terms. Source: "HSU Rental/Claude build/HSU_Owner_Quote_Terms_DRAFT.md" (OneDrive),
-// with Blain's decisions of 30 Nov 2026. NOT yet reviewed by the lawyer: while TERMS_REVIEWED is
-// false, every quote PDF says "Draft terms" and no quote may go to an owner (stage 3 checks this).
+// with Blain's decisions of 30 Nov 2026. NOT yet reviewed by the lawyer (TERMS_REVIEWED false).
+// Blain approved this version for sending on 9 Dec 2026 (TERMS_APPROVED), so the PDF carries no
+// draft banner; he checks the terms himself before sending any quote with a VEU rebate.
 // Change the wording here and bump TERMS_VERSION; an issued quote keeps the version it was issued with.
 
-export const TERMS_VERSION = "draft-2026-12-08b";
+export const TERMS_VERSION = "2026-12-09";
 export const TERMS_REVIEWED = false;
+/** Who approved this version for sending before legal review, or null (then every PDF says "Draft terms"). */
+export const TERMS_APPROVED: string | null = "Blain Beetham, 9 Dec 2026 (not legally reviewed)";
 
 export const BUSINESS = {
   name: "HomeStar Upgrades",

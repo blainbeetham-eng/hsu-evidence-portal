@@ -21,6 +21,8 @@ export type QuoteSnapshot = {
   priced: PricedQuote;
   termsVersion: string;
   termsReviewed: boolean;
+  /** Approved for sending before legal review (who, when). Absent on quotes issued before 9 Dec 2026. */
+  termsApproved?: string | null;
   terms: { n: number; title: string; body: string }[];
   veuNote: string | null;
   settingsId: number;
@@ -149,7 +151,8 @@ export async function buildQuotePdf(q: QuoteSnapshot): Promise<Uint8Array> {
     y -= h;
   }
   y -= 8;
-  if (!q.termsReviewed) para("DRAFT TERMS: not yet reviewed. Not to be sent to an owner.", { f: bold, color: RED });
+  const draft = !q.termsReviewed && !q.termsApproved;
+  if (draft) para("DRAFT TERMS: not yet reviewed. Not to be sent to an owner.", { f: bold, color: RED });
 
   // Scope and price.
   heading("Scope and price");
@@ -236,7 +239,7 @@ export async function buildQuotePdf(q: QuoteSnapshot): Promise<Uint8Array> {
 
   // Terms: bold "n. Title." then the body, wrapped together.
   heading("Terms");
-  if (!q.termsReviewed) para(`Terms version ${q.termsVersion} (DRAFT, not yet reviewed)`, { size: 8, color: GREY, gap: 4 });
+  para(`Terms version ${q.termsVersion}${draft ? " (DRAFT, not yet reviewed)" : ""}`, { size: 8, color: GREY, gap: 4 });
   for (const t of q.terms) {
     const head = `${t.n}. ${t.title}.`;
     const lines = wrap(`${head} ${t.body}`, font, 9, WIDTH - 15); // room for the bold heading

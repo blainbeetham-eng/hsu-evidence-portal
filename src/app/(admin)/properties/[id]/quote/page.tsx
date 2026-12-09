@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/dal";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { defaultDraft, fillFromVisit, money, parseDraft } from "@/lib/quote-pricing";
 import { qty, quoteValues } from "@/lib/quote-visit";
-import { TERMS_REVIEWED } from "@/lib/quote-terms";
+import { TERMS_APPROVED, TERMS_REVIEWED } from "@/lib/quote-terms";
 import type { QuoteSnapshot } from "@/lib/quote-pdf";
 import { syncNow } from "../../../actions";
 import { SyncButton } from "../../../sync-button";
@@ -53,7 +53,9 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
       <h1>Quote</h1>
       <div className="banner warn small">
         Admin only. Issuing freezes the quote and makes a PDF; it doesn&rsquo;t send anything to anyone.
-        {!TERMS_REVIEWED && " The terms are a draft until the lawyer has reviewed them, and every PDF says so."}
+        {!TERMS_REVIEWED && (TERMS_APPROVED
+          ? " The terms aren’t legally reviewed yet: check them yourself before sending a quote with a VEU rebate."
+          : " The terms are a draft until the lawyer has reviewed them, and every PDF says so.")}
       </div>
 
       {!ctx.settings ? (

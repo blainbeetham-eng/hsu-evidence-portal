@@ -7,7 +7,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { defaultDraft, parseDraft, priceQuote, type DraftQuote, type QuoteSettings } from "@/lib/quote-pricing";
 import { loadQuoteContext } from "./context";
 import { buildQuotePdf, quoteRef, type QuoteSnapshot } from "@/lib/quote-pdf";
-import { TERMS_REVIEWED, TERMS_VERSION, VEU_NOTE, quoteTerms } from "@/lib/quote-terms";
+import { TERMS_APPROVED, TERMS_REVIEWED, TERMS_VERSION, VEU_NOTE, quoteTerms } from "@/lib/quote-terms";
 import type { ActionResult } from "../actions";
 
 // Owner quote builder actions (stage 1, 30 Nov 2026). Admin's own session, so RLS applies.
@@ -85,6 +85,7 @@ function makeSnapshot(ctx: Ctx, settings: QuoteSettings, settingsId: number, num
     priced,
     termsVersion: TERMS_VERSION,
     termsReviewed: TERMS_REVIEWED,
+    termsApproved: TERMS_APPROVED,
     terms: quoteTerms({ validityDays: settings.validityDays, depositCents: priced.depositCents, depositDays: settings.depositDays, agency: ctx.agencyName, hasRebate }),
     veuNote: hasRebate ? VEU_NOTE : null,
     settingsId,
