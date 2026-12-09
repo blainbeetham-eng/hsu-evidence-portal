@@ -31,6 +31,10 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const quotes = quoteRows ?? [];
   const draftRow = quotes.find((q) => q.status === "draft");
   const issued = quotes.filter((q) => q.status !== "draft");
+  // With no draft, start from the latest issued quote (a revision), not the defaults: otherwise the builder's
+  // totals look like a different quote from the PDF you just issued (Blain, 10 Dec 2026).
+  const base = !draftRow ? issued.find((q) => q.draft) : undefined;
+  const baseRef = (base?.snapshot as { ref?: string } | null)?.ref ?? null;
 
   const paths = issued.flatMap((q) => (q.pdf_path ? [q.pdf_path as string] : []));
   const { data: signed } = paths.length ? await supabase.storage.from("evidence").createSignedUrls(paths, 600) : { data: [] };
@@ -74,11 +78,19 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           </dl>
           <form action={syncNow} className="stack"><SyncButton /></form>
 
+          {base && (
+            <p className="banner small">
+              This is a copy of {baseRef ?? "the last issued quote"} ({base.status}), to change and issue as the next version.
+              The issued quote and its PDF don&rsquo;t change. To start again from the quote visit, click Rebuild from quote visit.
+            </p>
+          )}
           <QuoteBuilder
             key={`${draftRow?.id ?? "new"}-${issued.length}`}
             propertyId={id}
-            initial={draftRow ? parseDraft(fillFromVisit(draftRow.draft, ctx.items)) : defaultDraft(ctx.settings, ctx.workOrders, ctx.items, ctx.descriptions)}
-            saved={!!draftRow}
+            initial={draftRow ? parseDraft(fillFromVisit(draftRow.draft, ctx.items))
+              : base ? parseDraft(fillFromVisit(base.draft, ctx.items))
+              : defaultDraft(ctx.settings, ctx.workOrders, ctx.items, ctx.descriptions)}
+            saved={!!draftRow || !!base}
             savedAt={draftRow ? formatDateTime(draftRow.updated_at) : null}
             settings={ctx.settings}
             prices={ctx.prices}
