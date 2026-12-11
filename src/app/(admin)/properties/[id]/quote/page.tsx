@@ -10,6 +10,7 @@ import type { QuoteSnapshot } from "@/lib/quote-pdf";
 import { syncNow } from "../../../actions";
 import { SyncButton } from "../../../sync-button";
 import { loadQuoteContext } from "./context";
+import { quoteGroups } from "@/lib/quote-groups";
 import { CopyLinkButton, QuoteBuilder, WithdrawButton } from "./builder";
 
 export const metadata = { title: "Quote — HomeStar Evidence Portal" };
@@ -18,22 +19,29 @@ export const metadata = { title: "Quote — HomeStar Evidence Portal" };
 
 const STATUS_TAG: Record<string, string> = { issued: "", accepted: "", withdrawn: "bad", superseded: "warn" };
 
-export default async function QuotePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function QuotePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ group?: string }> }) {
   await requireAdmin();
   const { id } = await params;
+  const { group: groupParam } = await searchParams;
   const supabase = await createClient();
   const ctx = await loadQuoteContext(supabase, id);
   if (!ctx) notFound();
 
+  // One quote for all jobs, plus one per job with "Quote separately" ticked in Airtable (11 Dec 2026).
+  const groups = quoteGroups(ctx.workOrders);
+  const group = groups.find((g) => g.key === groupParam) ?? groups[0] ?? null;
+  const groupLabel = new Map(groups.map((g) => [g.key, g.label]));
+
   const { data: quoteRows } = await supabase.from("quotes")
-    .select("id, number, version, status, draft, snapshot, valid_until, pdf_path, issued_at, updated_at")
+    .select("id, number, version, status, quote_group, draft, snapshot, valid_until, pdf_path, issued_at, updated_at")
     .eq("property_id", id).order("number", { ascending: false }).order("version", { ascending: false });
   const quotes = quoteRows ?? [];
-  const draftRow = quotes.find((q) => q.status === "draft");
+  const inGroup = quotes.filter((q) => q.quote_group === group?.key);
+  const draftRow = inGroup.find((q) => q.status === "draft");
   const issued = quotes.filter((q) => q.status !== "draft");
-  // With no draft, start from the latest issued quote (a revision), not the defaults: otherwise the builder's
-  // totals look like a different quote from the PDF you just issued (Blain, 10 Dec 2026).
-  const base = !draftRow ? issued.find((q) => q.draft) : undefined;
+  // With no draft, start from the group's latest issued quote (a revision), not the defaults: otherwise the
+  // builder's totals look like a different quote from the PDF you just issued (Blain, 10 Dec 2026).
+  const base = !draftRow ? inGroup.find((q) => q.status !== "draft" && q.draft) : undefined;
   const baseRef = (base?.snapshot as { ref?: string } | null)?.ref ?? null;
 
   const paths = issued.flatMap((q) => (q.pdf_path ? [q.pdf_path as string] : []));
@@ -78,37 +86,50 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           </dl>
           <form action={syncNow} className="stack"><SyncButton /></form>
 
+          {groups.length > 1 && (
+            <nav className="row small" aria-label="Quotes for this property">
+              {groups.map((g) => g.key === group?.key
+                ? <strong key={g.key}>{g.label}</strong>
+                : <Link key={g.key} href={`/properties/${id}/quote?group=${encodeURIComponent(g.key)}`}>{g.label}</Link>)}
+            </nav>
+          )}
+          {group && group.key !== "main" && (
+            <p className="muted small">This job has &ldquo;Quote separately&rdquo; ticked in Airtable, so it has its own quote and number. It doesn&rsquo;t replace, and isn&rsquo;t replaced by, the property&rsquo;s other quote.</p>
+          )}
+          {!group && <p className="muted">This property has no work orders to quote.</p>}
           {base && (
             <p className="banner small">
               This is a copy of {baseRef ?? "the last issued quote"} ({base.status}), to change and issue as the next version.
               The issued quote and its PDF don&rsquo;t change. To start again from the quote visit, click Rebuild from quote visit.
             </p>
           )}
-          <QuoteBuilder
-            key={`${draftRow?.id ?? "new"}-${issued.length}`}
+          {group && <QuoteBuilder
+            key={`${group.key}-${draftRow?.id ?? "new"}-${issued.length}`}
             propertyId={id}
+            group={group}
             initial={draftRow ? parseDraft(fillFromVisit(draftRow.draft, ctx.items))
               : base ? parseDraft(fillFromVisit(base.draft, ctx.items))
-              : defaultDraft(ctx.settings, ctx.workOrders, ctx.items, ctx.descriptions)}
+              : defaultDraft(ctx.settings, group.workOrders, ctx.items, ctx.descriptions)}
             saved={!!draftRow || !!base}
             savedAt={draftRow ? formatDateTime(draftRow.updated_at) : null}
             settings={ctx.settings}
             prices={ctx.prices}
             openings={openings}
-          />
+          />}
         </>
       )}
 
       <h2>Issued quotes</h2>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Quote</th><th>Status</th><th>Issued</th><th>Valid until</th><th>Total (inc GST)</th><th></th></tr></thead>
+          <thead><tr><th>Quote</th><th>For</th><th>Status</th><th>Issued</th><th>Valid until</th><th>Total (inc GST)</th><th></th></tr></thead>
           <tbody>
             {issued.map((q) => {
               const snap = q.snapshot as QuoteSnapshot;
               return (
                 <tr key={q.id}>
                   <td>{snap.ref}</td>
+                  <td>{groupLabel.get(q.quote_group as string) ?? (q.quote_group === "main" ? "All jobs" : "Job quoted separately")}</td>
                   <td><span className={`tag ${STATUS_TAG[q.status] ?? ""}`}>{q.status}</span></td>
                   <td>{formatDateTime(q.issued_at)}</td>
                   <td>{formatDate(q.valid_until)}</td>
@@ -121,7 +142,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
                 </tr>
               );
             })}
-            {issued.length === 0 && <tr><td colSpan={6} className="muted">None yet.</td></tr>}
+            {issued.length === 0 && <tr><td colSpan={7} className="muted">None yet.</td></tr>}
           </tbody>
         </table>
       </div>

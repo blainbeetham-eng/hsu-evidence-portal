@@ -10,12 +10,12 @@ export async function loadQuoteContext(supabase: Supabase, propertyId: string) {
   const { data: p } = await supabase.from("properties").select("id, address, agency_id, current_landlord_ids").eq("id", propertyId).maybeSingle();
   if (!p) return null;
   const [{ data: wos }, { data: settingsRow }, { data: agency }] = await Promise.all([
-    supabase.from("work_orders").select("id, activity_type, removed_at").eq("property_id", propertyId).is("removed_at", null).order("activity_type"),
+    supabase.from("work_orders").select("id, activity_type, pipeline_status, removed_at").eq("property_id", propertyId).is("removed_at", null).order("activity_type"),
     supabase.from("quote_settings").select("id, settings").order("id", { ascending: false }).limit(1).maybeSingle(),
     p.agency_id ? supabase.from("agencies").select("name").eq("id", p.agency_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
-  const workOrders = wos ?? [];
-  const ids = workOrders.map((w) => w.id);
+  const rawWorkOrders = wos ?? [];
+  const ids = rawWorkOrders.map((w) => w.id);
   const [{ data: priceRows }, { data: itemRows }, { data: owner }] = await Promise.all([
     ids.length ? supabase.from("work_order_prices").select("*").in("id", ids) : Promise.resolve({ data: [] }),
     ids.length ? supabase.from("job_items").select("id, work_order_id, kind, label, details, removed_at").in("work_order_id", ids).is("removed_at", null).order("created_at") : Promise.resolve({ data: [] }),
@@ -31,6 +31,10 @@ export async function loadQuoteContext(supabase: Supabase, propertyId: string) {
     };
     descriptions[r.id] = r.quote_description;
   }
+  const separate = new Set((priceRows ?? []).filter((r) => r.quote_separately === true).map((r) => r.id as string));
+  const workOrders = rawWorkOrders.map((w) => ({
+    id: w.id as string, activity_type: w.activity_type as string | null, pipeline_status: w.pipeline_status as string | null, quote_separately: separate.has(w.id),
+  }));
   const items = (itemRows ?? []).map((i) => ({ work_order_id: i.work_order_id as string, item: { id: i.id as string, kind: i.kind as string, label: i.label as string, details: (i.details ?? {}) as Record<string, string> } }));
   return {
     property: p,

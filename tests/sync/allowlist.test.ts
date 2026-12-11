@@ -3,10 +3,10 @@ import { FORBIDDEN_FIELD_IDS, FORBIDDEN_TABLE_IDS, QUOTE_TABLES, TABLES, fieldId
 import { mapWorkOrderPrices } from "@/lib/airtable/map";
 
 // Owner quotes (30 Nov 2026): the only sell-side fields allowed, all into an admin-only table.
-const QUOTE_ALLOWED = ["fldw0Yq0RLea4qc6L", "fldE7wKYrUvxvlp6p", "fldaPCmFVSCSKDOqU"];
+const QUOTE_ALLOWED = ["fldw0Yq0RLea4qc6L", "fldE7wKYrUvxvlp6p", "fldaPCmFVSCSKDOqU", "fldjx417Z2ELIJuoT"];
 
 describe("owner-quote allowlist", () => {
-  it("is exactly Client Price (Inc GST), VEU Discount (Inc GST) and Quote Description on Work Orders", () => {
+  it("is exactly Client Price (Inc GST), VEU Discount (Inc GST), Quote Description and Quote separately on Work Orders", () => {
     expect(Object.keys(QUOTE_TABLES)).toEqual(["workOrderPrices"]);
     expect(QUOTE_TABLES.workOrderPrices.tableId).toBe(TABLES.workOrders.tableId);
     expect(fieldIds("workOrderPrices").sort()).toEqual([...QUOTE_ALLOWED].sort());

@@ -45,9 +45,19 @@ export function streetCode(address: string): string {
  * e.g. HSU-20261208-ROWL, then "HSU-20261208-ROWL v2" for a revised version. Display only: the
  * database keys quotes on number + version.
  */
-export function quoteRef(address: string, firstIssuedAt: string, version: number): string {
+export function quoteRef(address: string, firstIssuedAt: string, version: number, jobCode?: string | null): string {
   const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(firstIssuedAt)).replace(/-/g, "");
-  return `HSU-${ymd}-${streetCode(address)}${version > 1 ? ` v${version}` : ""}`;
+  return `HSU-${ymd}-${streetCode(address)}${jobCode ? `-${jobCode}` : ""}${version > 1 ? ` v${version}` : ""}`;
+}
+
+/** Short code for a job quoted separately, so its number differs from the property's other quote. */
+export function jobCode(activity: string | null): string {
+  const a = (activity ?? "").toLowerCase();
+  if (a.startsWith("heating") || a.startsWith("cooling")) return "HC";
+  if (a.startsWith("insul")) return "INS";
+  if (a.startsWith("draught")) return "DP";
+  if (a.startsWith("shower")) return "SH";
+  return (activity ?? "JOB").replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "JOB";
 }
 
 const hex = (h: string) => rgb(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255);

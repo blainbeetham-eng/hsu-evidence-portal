@@ -72,6 +72,7 @@ export const QUOTE_TABLES = {
       clientPriceIncGst: "fldw0Yq0RLea4qc6L", // Work Orders: Client Price (Inc GST), lookup of the Accepted quote
       veuDiscountIncGst: "fldE7wKYrUvxvlp6p", // Work Orders: VEU Discount (Inc GST), lookup of the Accepted quote
       quoteDescription: "fldaPCmFVSCSKDOqU", // Work Orders: Quote Description (Blain's landlord-facing words)
+      quoteSeparately: "fldjx417Z2ELIJuoT", // Work Orders: Quote separately (tickbox, 11 Dec 2026)
     },
   },
 } as const;

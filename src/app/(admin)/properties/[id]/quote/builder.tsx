@@ -2,6 +2,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { GAS_CHECK_DEFAULT_CENTS, money, priceQuote, showerMargin, suggestedHours, type DraftQuote, type DraftSection, type QuoteSettings, type SupplierPrice } from "@/lib/quote-pricing";
 import type { ActionResult } from "../actions";
+import { missingJobs, type QuoteGroup } from "@/lib/quote-groups";
 import { issueQuote, previewQuotePdf, quoteLink, resetQuoteDraft, saveQuoteDraft, withdrawQuote } from "./actions";
 
 // Owner quote builder (stage 1). The preview uses the same pricing code as Issue.
@@ -17,6 +18,7 @@ const num = (v: string) => (v.trim() === "" ? 0 : Number(v) || 0);
 
 export function QuoteBuilder(props: {
   propertyId: string;
+  group: QuoteGroup;
   initial: DraftQuote;
   saved: boolean;
   savedAt: string | null;
@@ -30,6 +32,7 @@ export function QuoteBuilder(props: {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<ActionResult | null>(null);
   const priced = useMemo(() => priceQuote(draft, s, prices), [draft, s, prices]);
+  const problems = useMemo(() => [...priced.problems, ...missingJobs(draft, props.group)], [priced, draft, props.group]);
 
   const update = (next: DraftQuote) => { setDraft(next); setDirty(true); };
   const setSection = (i: number, patch: Partial<DraftSection>) =>
@@ -42,7 +45,7 @@ export function QuoteBuilder(props: {
   const preview = () => {
     const tab = window.open("", "_blank");
     start(async () => {
-      const r = await previewQuotePdf(props.propertyId, draft);
+      const r = await previewQuotePdf(props.propertyId, props.group.key, draft);
       setResult(r);
       if (!r.ok || !r.pdfBase64) { tab?.close(); return; }
       const bytes = Uint8Array.from(atob(r.pdfBase64), (c) => c.charCodeAt(0));
@@ -202,25 +205,25 @@ export function QuoteBuilder(props: {
             {priced.depositCents && <tr><td>Deposit (inc GST)</td><td>{money(priced.depositCents)}</td></tr>}
           </tbody>
         </table>
-        {priced.problems.length > 0 && (
+        {problems.length > 0 && (
           <div className="banner warn small">
             <strong>To fix before issuing:</strong>
-            <ul>{priced.problems.map((p) => <li key={p}>{p}</li>)}</ul>
+            <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
           </div>
         )}
       </section>
 
       <div className="row">
-        <button disabled={pending} onClick={() => run(() => saveQuoteDraft(props.propertyId, draft), (r) => r.ok && setDirty(false))}>{pending ? "Working…" : "Save draft"}</button>
+        <button disabled={pending} onClick={() => run(() => saveQuoteDraft(props.propertyId, props.group.key, draft), (r) => r.ok && setDirty(false))}>{pending ? "Working…" : "Save draft"}</button>
         <button className="secondary" disabled={pending} onClick={preview}>Preview PDF</button>
         <button
-          disabled={pending || priced.problems.length > 0}
-          onClick={() => { if (confirm("Issue this quote? It will be frozen and a PDF made. Nothing is sent.")) run(() => issueQuote(props.propertyId, draft), (r) => r.ok && setDirty(false)); }}
+          disabled={pending || problems.length > 0}
+          onClick={() => { if (confirm("Issue this quote? It will be frozen and a PDF made. Nothing is sent.")) run(() => issueQuote(props.propertyId, props.group.key, draft), (r) => r.ok && setDirty(false)); }}
         >Issue (freeze and make PDF)</button>
         <button
           className="secondary"
           disabled={pending}
-          onClick={() => { if (confirm("Replace this draft with a fresh one from the quote visit and Airtable? Your edits will be lost.")) run(() => resetQuoteDraft(props.propertyId), (r) => { if (r.ok) location.reload(); }); }}
+          onClick={() => { if (confirm("Replace this draft with a fresh one from the quote visit and Airtable? Your edits will be lost.")) run(() => resetQuoteDraft(props.propertyId, props.group.key), (r) => { if (r.ok) location.reload(); }); }}
         >Rebuild from quote visit</button>
         <span className="muted small">{dirty ? "Unsaved changes" : props.savedAt ? `Saved ${props.savedAt}` : ""}</span>
       </div>

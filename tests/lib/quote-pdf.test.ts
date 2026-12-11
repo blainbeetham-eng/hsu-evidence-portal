@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { buildQuotePdf, quoteRef, streetCode, type QuoteSnapshot } from "@/lib/quote-pdf";
+import { buildQuotePdf, jobCode, quoteRef, streetCode, type QuoteSnapshot } from "@/lib/quote-pdf";
 import { quoteTerms, VEU_NOTE } from "@/lib/quote-terms";
 
 const snapshot: QuoteSnapshot = {
@@ -28,6 +28,9 @@ describe("quote PDF", () => {
     expect(streetCode("Unit 3, 12 Smith St")).toBe("SMIT");
     expect(streetCode("Unit 3 12 O'Brien St, Kew")).toBe("OBRI");
     expect(streetCode("204/7A Remington Drive, Highett")).toBe("REMI");
+    // A job quoted separately gets a code, so its number differs from the property's other quote.
+    expect(quoteRef("38 Koetong Parade, Mount Eliza", "2026-12-11T01:00:00.000Z", 1, jobCode("Heating/Cooling"))).toBe("HSU-20261211-KOET-HC");
+    expect(quoteRef("38 Koetong Parade", "2026-12-11T01:00:00.000Z", 2, jobCode("Insulation"))).toBe("HSU-20261211-KOET-INS v2");
   });
 
   it("builds a PDF with the quote page and the terms", async () => {

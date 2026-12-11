@@ -25,6 +25,7 @@ export function mapWorkOrderPrices(r: AirtableRecord, syncedAt: string) {
     client_price_inc_gst: !clash && prices.length === 1 ? prices[0] : null,
     veu_discount_inc_gst: !clash && veu.length === 1 && veu[0] > 0 ? veu[0] : null,
     quote_description: text(r.fields[Q.quoteDescription]),
+    quote_separately: r.fields[Q.quoteSeparately] === true,
     price_note: clash ? `${prices.length} accepted supplier quotes in Airtable` : null,
     synced_at: syncedAt,
     removed_at: null,

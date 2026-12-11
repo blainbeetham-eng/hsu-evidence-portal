@@ -6,7 +6,8 @@ import { requireAdmin } from "@/lib/dal";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { defaultDraft, parseDraft, priceQuote, type DraftQuote, type QuoteSettings } from "@/lib/quote-pricing";
 import { loadQuoteContext } from "./context";
-import { buildQuotePdf, quoteRef, type QuoteSnapshot } from "@/lib/quote-pdf";
+import { buildQuotePdf, jobCode, quoteRef, type QuoteSnapshot } from "@/lib/quote-pdf";
+import { MAIN_GROUP, missingJobs, quoteGroups, type GroupWorkOrder, type QuoteGroup } from "@/lib/quote-groups";
 import { TERMS_APPROVED, TERMS_REVIEWED, TERMS_VERSION, VEU_NOTE, quoteTerms } from "@/lib/quote-terms";
 import type { ActionResult } from "../actions";
 
@@ -26,43 +27,53 @@ async function event(supabase: Supabase, quoteId: string, actor: string, name: s
   await supabase.from("audit_log").insert({ actor, action: `quote.${name}`, entity: "quotes", entity_id: quoteId, meta: detail });
 }
 
-/** Save the property's draft (creating it, as a new version of the last quote if there is one). */
-async function writeDraft(supabase: Supabase, actor: string, propertyId: string, draft: DraftQuote): Promise<ActionResult> {
-  const { data: existing } = await supabase.from("quotes").select("id").eq("property_id", propertyId).eq("status", "draft").maybeSingle();
+/** This property's quote group, or null if the group doesn't exist (e.g. the tickbox changed since). */
+function findGroup(ctx: { workOrders: GroupWorkOrder[] }, groupKey: string): QuoteGroup | null {
+  return quoteGroups(ctx.workOrders).find((g) => g.key === groupKey) ?? null;
+}
+const NO_GROUP = "That quote's jobs have changed (Quote separately ticked or unticked in Airtable). Reload the page.";
+
+/** Save the group's draft (creating it, as a new version of the group's last quote if there is one). */
+async function writeDraft(supabase: Supabase, actor: string, propertyId: string, groupKey: string, draft: DraftQuote): Promise<ActionResult> {
+  const { data: existing } = await supabase.from("quotes").select("id").eq("property_id", propertyId).eq("quote_group", groupKey).eq("status", "draft").maybeSingle();
   if (existing) {
     const { error } = await supabase.from("quotes").update({ draft }).eq("id", existing.id);
     if (error) return { ok: false, message: error.message };
     return { ok: true, message: "Draft saved." };
   }
-  const { data: last } = await supabase.from("quotes").select("number, version, status").eq("property_id", propertyId)
+  const { data: last } = await supabase.from("quotes").select("number, version, status").eq("property_id", propertyId).eq("quote_group", groupKey)
     .order("number", { ascending: false }).order("version", { ascending: false }).limit(1).maybeSingle();
-  // A new version of the last quote, unless that one was accepted (then it's a new quote).
+  // A new version of the group's last quote, unless that one was accepted (then it's a new quote).
   const next = last && last.status !== "accepted" ? { number: last.number, version: last.version + 1 } : {};
-  const { data: row, error } = await supabase.from("quotes").insert({ property_id: propertyId, draft, created_by: actor, ...next }).select("id").single();
+  const { data: row, error } = await supabase.from("quotes").insert({ property_id: propertyId, quote_group: groupKey, draft, created_by: actor, ...next }).select("id").single();
   if (error) return { ok: false, message: error.message };
-  await event(supabase, row.id, actor, "draft_created");
+  await event(supabase, row.id, actor, "draft_created", { group: groupKey });
   return { ok: true, message: "Draft saved." };
 }
 
-export async function saveQuoteDraft(propertyId: string, input: unknown): Promise<ActionResult> {
+export async function saveQuoteDraft(propertyId: string, groupKey: string, input: unknown): Promise<ActionResult> {
   const viewer = await requireAdmin();
   const supabase = await createClient();
   const ctx = await loadQuoteContext(supabase, propertyId);
   if (!ctx) return { ok: false, message: "Property not found." };
+  const group = findGroup(ctx, groupKey);
+  if (!group) return { ok: false, message: NO_GROUP };
   const draft = parseDraft(input);
-  if (!belongs(draft, ctx.workOrders.map((w) => w.id))) return { ok: false, message: "That draft has an upgrade from another property." };
-  const r = await writeDraft(supabase, viewer.userId, propertyId, draft);
+  if (!belongs(draft, group.workOrders.map((w) => w.id))) return { ok: false, message: "That draft has an upgrade that isn't on this quote." };
+  const r = await writeDraft(supabase, viewer.userId, propertyId, groupKey, draft);
   revalidatePath(`/properties/${propertyId}/quote`);
   return r;
 }
 
-export async function resetQuoteDraft(propertyId: string): Promise<ActionResult> {
+export async function resetQuoteDraft(propertyId: string, groupKey: string): Promise<ActionResult> {
   const viewer = await requireAdmin();
   const supabase = await createClient();
   const ctx = await loadQuoteContext(supabase, propertyId);
   if (!ctx?.settings) return { ok: false, message: "Property or quote settings not found." };
-  const draft = defaultDraft(ctx.settings, ctx.workOrders, ctx.items, ctx.descriptions);
-  const r = await writeDraft(supabase, viewer.userId, propertyId, draft);
+  const group = findGroup(ctx, groupKey);
+  if (!group) return { ok: false, message: NO_GROUP };
+  const draft = defaultDraft(ctx.settings, group.workOrders, ctx.items, ctx.descriptions);
+  const r = await writeDraft(supabase, viewer.userId, propertyId, groupKey, draft);
   revalidatePath(`/properties/${propertyId}/quote`);
   return r.ok ? { ok: true, message: "Draft rebuilt from the quote visit and Airtable." } : r;
 }
@@ -93,33 +104,44 @@ function makeSnapshot(ctx: Ctx, settings: QuoteSettings, settingsId: number, num
 }
 
 /** The PDF the owner would get, from the builder's current (unsaved) state. Saves nothing. */
-export async function previewQuotePdf(propertyId: string, input: unknown): Promise<ActionResult & { pdfBase64?: string }> {
+export async function previewQuotePdf(propertyId: string, groupKey: string, input: unknown): Promise<ActionResult & { pdfBase64?: string }> {
   await requireAdmin();
   const supabase = await createClient();
   const ctx = await loadQuoteContext(supabase, propertyId);
   if (!ctx?.settings || !ctx.settingsId) return { ok: false, message: "Property or quote settings not found." };
+  const group = findGroup(ctx, groupKey);
+  if (!group) return { ok: false, message: NO_GROUP };
   const draft = parseDraft(input);
-  if (!belongs(draft, ctx.workOrders.map((w) => w.id))) return { ok: false, message: "That draft has an upgrade from another property." };
+  if (!belongs(draft, group.workOrders.map((w) => w.id))) return { ok: false, message: "That draft has an upgrade that isn't on this quote." };
   const priced = priceQuote(draft, ctx.settings, ctx.prices);
+  const problems = [...priced.problems, ...missingJobs(draft, group)];
   const now = new Date().toISOString();
-  const snapshot = makeSnapshot(ctx, ctx.settings, ctx.settingsId, 0, 1, `${quoteRef(ctx.property.address, now, 1)} PREVIEW`, priced, now, melbourneDatePlus(ctx.settings.validityDays));
+  const snapshot = makeSnapshot(ctx, ctx.settings, ctx.settingsId, 0, 1, `${quoteRef(ctx.property.address, now, 1, codeFor(group))} PREVIEW`, priced, now, melbourneDatePlus(ctx.settings.validityDays));
   const pdf = await buildQuotePdf(snapshot);
-  return { ok: true, message: priced.problems.length ? "Preview opened. It can't be issued until the problems listed are fixed." : "Preview opened in a new tab. Nothing saved.", pdfBase64: Buffer.from(pdf).toString("base64") };
+  return { ok: true, message: problems.length ? "Preview opened. It can't be issued until the problems listed are fixed." : "Preview opened in a new tab. Nothing saved.", pdfBase64: Buffer.from(pdf).toString("base64") };
 }
 
-export async function issueQuote(propertyId: string, input: unknown): Promise<ActionResult> {
+/** A separately quoted job's code for the quote number (HC, INS…); none for the main quote. */
+function codeFor(group: QuoteGroup): string | null {
+  return group.key === MAIN_GROUP ? null : jobCode(group.workOrders[0]?.activity_type ?? null);
+}
+
+export async function issueQuote(propertyId: string, groupKey: string, input: unknown): Promise<ActionResult> {
   const viewer = await requireAdmin();
   const supabase = await createClient();
-  const save = await saveQuoteDraft(propertyId, input);
+  const save = await saveQuoteDraft(propertyId, groupKey, input);
   if (!save.ok) return save;
   const ctx = await loadQuoteContext(supabase, propertyId);
   if (!ctx?.settings || !ctx.settingsId) return { ok: false, message: "Property or quote settings not found." };
-  const { data: q } = await supabase.from("quotes").select("id, number, version, draft").eq("property_id", propertyId).eq("status", "draft").maybeSingle();
+  const group = findGroup(ctx, groupKey);
+  if (!group) return { ok: false, message: NO_GROUP };
+  const { data: q } = await supabase.from("quotes").select("id, number, version, draft").eq("property_id", propertyId).eq("quote_group", groupKey).eq("status", "draft").maybeSingle();
   if (!q) return { ok: false, message: "No draft to issue." };
 
   const draft = parseDraft(q.draft);
   const priced = priceQuote(draft, ctx.settings, ctx.prices);
-  if (priced.problems.length) return { ok: false, message: `Not issued. Fix first: ${priced.problems.join(" ")}` };
+  const problems = [...priced.problems, ...missingJobs(draft, group)];
+  if (problems.length) return { ok: false, message: `Not issued. Fix first: ${problems.join(" ")}` };
 
   const issuedAt = new Date().toISOString();
   const validUntil = melbourneDatePlus(ctx.settings.validityDays);
@@ -127,7 +149,7 @@ export async function issueQuote(propertyId: string, input: unknown): Promise<Ac
   const { data: first } = q.version > 1
     ? await supabase.from("quotes").select("issued_at, created_at").eq("number", q.number).eq("version", 1).maybeSingle()
     : { data: null };
-  const ref = quoteRef(ctx.property.address, first?.issued_at ?? first?.created_at ?? issuedAt, q.version);
+  const ref = quoteRef(ctx.property.address, first?.issued_at ?? first?.created_at ?? issuedAt, q.version, codeFor(group));
   const snapshot = makeSnapshot(ctx, ctx.settings, ctx.settingsId, q.number, q.version, ref, priced, issuedAt, validUntil);
 
   const pdf = await buildQuotePdf(snapshot);

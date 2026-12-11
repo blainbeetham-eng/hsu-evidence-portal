@@ -108,4 +108,15 @@ describe("owner quotes: issued quotes are frozen", () => {
       await expect(tx.exec(`insert into public.quotes (property_id, draft) values ('recP1', '{}')`)).rejects.toThrow(/duplicate key/);
     });
   });
+
+  it("a job quoted separately has its own draft, and only valid group names are allowed", async () => {
+    const insert = (group: string) => `insert into public.quotes (property_id, quote_group, draft) values ('recP1', '${group}', '{}')`;
+    await as(db, aal2(U.admin), async (tx) => {
+      await tx.exec(insert("wo:recW1AAAAAAAAAAAA")); // alongside the main draft Q2
+      await expect(tx.exec(insert("wo:recW1AAAAAAAAAAAA"))).rejects.toThrow(/duplicate key/);
+    });
+    await as(db, aal2(U.admin), async (tx) => {
+      await expect(tx.exec(insert("other"))).rejects.toThrow(/check constraint/);
+    });
+  });
 });
