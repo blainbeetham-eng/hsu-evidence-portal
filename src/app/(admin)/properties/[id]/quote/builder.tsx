@@ -165,7 +165,7 @@ export function QuoteBuilder(props: {
                 <p className="small">
                   {p?.clientPriceIncGst != null
                     ? <>Airtable: Client Price {money(Math.round(p.clientPriceIncGst * 100))} inc GST{p.veuDiscountIncGst ? `, VEU discount ${money(Math.round(p.veuDiscountIncGst * 100))} inc GST` : ", no VEU discount"}.{" "}
-                        {line?.rebateCents ? <>On the quote: {money(line.beforeRebateCents!)} before rebate, less {money(line.rebateCents)}, {money(line.exGstCents)} ex GST{line.accreditedPerson ? ` (${line.accreditedPerson.name})` : ""}.</> : <>On the quote: {money(line?.exGstCents ?? 0)} ex GST.</>}</>
+                        {line?.rebateCents ? <>On the quote: {money(line.exGstCents)} ex GST before the rebate, and {money(line.rebateCents)} VEU discount (inc GST) off the total{line.accreditedPerson ? ` (${line.accreditedPerson.name})` : ""}.</> : <>On the quote: {money(line?.exGstCents ?? 0)} ex GST.</>}</>
                     : <span className="error">{p?.note ?? "No accepted supplier quote with a Client Price in Airtable yet."}</span>}
                 </p>
               );
@@ -195,12 +195,12 @@ export function QuoteBuilder(props: {
         <table>
           <tbody>
             {priced.lines.map((l, k) => <tr key={k}><td>{l.title}</td><td>{money(l.exGstCents)}</td></tr>)}
-            {priced.rebatesCents > 0 && <>
-              <tr><td>Subtotal before rebates (ex GST)</td><td>{money(priced.subtotalBeforeRebatesCents)}</td></tr>
-              <tr><td>VEU discounts (ex GST)</td><td>{money(-priced.rebatesCents)}</td></tr>
-            </>}
-            <tr><td>Subtotal (ex GST)</td><td>{money(priced.subtotalCents)}</td></tr>
+            <tr><td>Subtotal (ex GST){priced.rebatesCents > 0 ? ", before VEU discounts" : ""}</td><td>{money(priced.subtotalCents)}</td></tr>
             <tr><td>GST</td><td>{money(priced.gstCents)}</td></tr>
+            {priced.rebatesCents > 0 && <>
+              <tr><td>Total before VEU discounts (inc GST)</td><td>{money(priced.totalBeforeRebatesCents)}</td></tr>
+              <tr><td>VEU discounts (inc GST)</td><td>{money(-priced.rebatesCents)}</td></tr>
+            </>}
             <tr><td><strong>Total payable (inc GST)</strong></td><td><strong>{money(priced.totalCents)}</strong></td></tr>
             {priced.depositCents && <tr><td>Deposit (inc GST)</td><td>{money(priced.depositCents)}</td></tr>}
           </tbody>

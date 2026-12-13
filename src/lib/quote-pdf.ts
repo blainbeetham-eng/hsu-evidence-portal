@@ -177,7 +177,7 @@ export async function buildQuotePdf(q: QuoteSnapshot): Promise<Uint8Array> {
   headerRow();
   type Row = { t: string; s: Style & { size: number }; amount?: string; amountBold?: boolean };
   for (const l of q.priced.lines) {
-    const rebate = l.rebateCents !== null && l.beforeRebateCents !== null;
+    const rebate = l.rebateCents !== null && l.rebateCents > 0;
     const rows: Row[] = [{ t: l.title, s: { f: bold, size: 10.5 }, amount: rebate ? undefined : money(l.exGstCents) }];
     for (const line of wrap(l.description, font, 9.5, descW)) if (line) rows.push({ t: line, s: { size: 9.5, color: GREY } });
     // This home's details, one "- " item each, continuation lines indented.
@@ -185,9 +185,9 @@ export async function buildQuotePdf(q: QuoteSnapshot): Promise<Uint8Array> {
       wrap(item, font, 9.5, descW - 12).forEach((line, n) => rows.push({ t: `${n === 0 ? "-  " : "    "}${line}`, s: { size: 9.5 } }));
     }
     if (rebate) {
-      rows.push({ t: "Price before rebate", s: { size: 9.5 }, amount: money(l.beforeRebateCents!) });
-      rows.push({ t: "Victorian Energy Upgrades (VEU) discount *", s: { size: 9.5 }, amount: money(-l.rebateCents!) });
-      rows.push({ t: "Your price", s: { size: 9.5, f: bold }, amount: money(l.exGstCents), amountBold: true });
+      rows.push({ t: "Price before VEU discount", s: { size: 9.5, f: bold }, amount: money(l.exGstCents), amountBold: true });
+      for (const line of wrap(`Less a Victorian Energy Upgrades (VEU) discount of ${money(l.rebateCents!)} (inc GST), taken off the total below *`, font, 9.5, descW))
+        rows.push({ t: line, s: { size: 9.5 } });
       if (l.accreditedPerson) {
         for (const line of wrap(`* VEU discount provided by ${l.accreditedPerson.name}, ABN ${l.accreditedPerson.abn}, Accredited Person`, font, 8.5, descW))
           rows.push({ t: line, s: { size: 8.5, color: GREY } });
@@ -219,11 +219,15 @@ export async function buildQuotePdf(q: QuoteSnapshot): Promise<Uint8Array> {
     y -= h;
   };
   if (p.rebatesCents > 0) {
-    totalRow("Total before rebates (ex GST)", p.subtotalBeforeRebatesCents);
-    totalRow("VEU discounts (ex GST)", -p.rebatesCents);
+    // GST on the full price, then the VEU discounts off the GST-inclusive total (Blain, 14 Dec 2026).
+    totalRow("Total before VEU discounts (ex GST)", p.subtotalCents);
+    totalRow("GST (10%)", p.gstCents);
+    totalRow("Total before VEU discounts (inc GST)", p.totalBeforeRebatesCents, { strong: true });
+    totalRow("VEU discounts (inc GST)", -p.rebatesCents);
+  } else {
+    totalRow("Total (ex GST)", p.subtotalCents, { strong: true });
+    totalRow("GST (10%)", p.gstCents);
   }
-  totalRow("Total (ex GST)", p.subtotalCents, { strong: true });
-  totalRow("GST (10%)", p.gstCents);
   totalRow("Total payable (inc GST)", p.totalCents, { strong: true, big: true, fill: PALE });
   if (p.depositCents) totalRow("Deposit payable on acceptance (inc GST)", p.depositCents, { strong: true });
   y -= 6;

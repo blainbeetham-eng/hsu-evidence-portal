@@ -5,8 +5,10 @@
 //   x (1 + margin). Hours 2; 3 if more than 3 doors OR more than 5 windows; 4 if both.
 // - Showerheads: a flat price each (margin included).
 // - Insulation, heating/cooling and anything else tendered: Client Price and VEU discount from
-//   Airtable, never recalculated here. Margin is in Airtable (after the rebate).
-// - Lines and rebates are shown ex GST; GST is added once to the subtotal.
+//   Airtable, never recalculated here. Margin is in Airtable (on the price before the rebate).
+// - Lines are shown ex GST and BEFORE any VEU rebate. GST is added once, to that full subtotal,
+//   and the VEU rebates are then taken off the GST-inclusive total as they are (inc GST), so the
+//   owner sees the real rebate figure (Blain, 14 Dec 2026). Same total as before, shown honestly.
 
 import { qty, quoteValues, sealMetres, sweeps, type QItem } from "./quote-visit";
 
@@ -58,9 +60,8 @@ export type PricedLine = {
   workOrderId: string | null;
   title: string;
   description: string;
-  exGstCents: number;
-  beforeRebateCents: number | null; // ex GST, only when there's a rebate
-  rebateCents: number | null; // ex GST, positive number
+  exGstCents: number; // the line's price ex GST, before any VEU rebate
+  rebateCents: number | null; // VEU rebate INC GST, positive, taken off the inc-GST total
   accreditedPerson: { name: string; abn: string } | null;
   spec?: string[]; // this home's details (counts and locations), shown under the general description
   breakdown: DraughtBreakdown | null; // admin only; never shown to the owner
@@ -68,11 +69,11 @@ export type PricedLine = {
 
 export type PricedQuote = {
   lines: PricedLine[];
-  subtotalBeforeRebatesCents: number;
-  rebatesCents: number;
-  subtotalCents: number;
-  gstCents: number;
-  totalCents: number;
+  subtotalCents: number; // ex GST, before rebates
+  gstCents: number; // 10% of subtotalCents
+  totalBeforeRebatesCents: number; // inc GST
+  rebatesCents: number; // inc GST, positive
+  totalCents: number; // payable, inc GST
   depositCents: number | null;
   problems: string[]; // anything here blocks Issue
 };
@@ -169,11 +170,11 @@ export function priceQuote(draft: DraftQuote, s: QuoteSettings, prices: Record<s
       const b = priceDraught(s, sec);
       if (sec.hours <= 0) problems.push(`${base.title}: hours must be more than 0.`);
       if (!sec.items.length && !sec.vents) problems.push(`${base.title}: nothing to seal. Add measurements on the quote visit page, or untick it.`);
-      lines.push({ ...base, exGstCents: b.labourCents + b.materialsSellCents + b.marginCents, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: b });
+      lines.push({ ...base, exGstCents: b.labourCents + b.materialsSellCents + b.marginCents, rebateCents: null, accreditedPerson: null, breakdown: b });
       if (sec.gasCheck) {
         lines.push({
           workOrderId: sec.workOrderId, title: GAS_CHECK_TITLE, description: GAS_CHECK_TEXT, spec: [],
-          exGstCents: s.gasCheckCents ?? GAS_CHECK_DEFAULT_CENTS, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: null,
+          exGstCents: s.gasCheckCents ?? GAS_CHECK_DEFAULT_CENTS, rebateCents: null, accreditedPerson: null, breakdown: null,
         });
       }
     } else if (sec.type === "showerhead") {
@@ -181,12 +182,12 @@ export function priceQuote(draft: DraftQuote, s: QuoteSettings, prices: Record<s
       // Cost plus margin, rounded to the whole dollar like draughtproofing.
       const costCents = sec.count * s.showerheadCents;
       const pct = showerMargin(sec, s);
-      lines.push({ ...base, exGstCents: round((costCents * (1 + pct / 100)) / 100) * 100, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: null });
+      lines.push({ ...base, exGstCents: round((costCents * (1 + pct / 100)) / 100) * 100, rebateCents: null, accreditedPerson: null, breakdown: null });
     } else {
       const p = prices[sec.workOrderId];
       if (!p || p.clientPriceIncGst === null) {
         problems.push(`${base.title}: ${p?.note ?? "no accepted supplier quote with a Client Price in Airtable"}. Sync after accepting it in Airtable.`);
-        lines.push({ ...base, exGstCents: 0, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: null });
+        lines.push({ ...base, exGstCents: 0, rebateCents: null, accreditedPerson: null, breakdown: null });
         continue;
       }
       const inc = round(p.clientPriceIncGst * 100);
@@ -198,8 +199,8 @@ export function priceQuote(draft: DraftQuote, s: QuoteSettings, prices: Record<s
         ap = key ? s.accreditedPersons[key] ?? null : null;
         if (!ap || !ap.name.trim() || !ap.abn.trim()) problems.push(`${base.title}: has a VEU discount, but no Accredited Person name and ABN in the quote settings.`);
       }
-      const before = veu > 0 ? round((inc + veu) / 1.1) : null;
-      lines.push({ ...base, exGstCents: ex, beforeRebateCents: before, rebateCents: before === null ? null : before - ex, accreditedPerson: veu > 0 ? ap : null, breakdown: null });
+      // Price before the rebate, ex GST: (Client Price inc GST + rebate inc GST) / 1.1.
+      lines.push({ ...base, exGstCents: veu > 0 ? round((inc + veu) / 1.1) : ex, rebateCents: veu > 0 ? veu : null, accreditedPerson: veu > 0 ? ap : null, breakdown: null });
     }
     if (!base.description) problems.push(`${base.title}: add a description of the work.`);
   }
@@ -207,19 +208,20 @@ export function priceQuote(draft: DraftQuote, s: QuoteSettings, prices: Record<s
   for (const e of draft.extras) {
     if (!e.description.trim() && e.amountCents === 0) continue;
     if (!e.description.trim()) problems.push("An extra line has no description.");
-    lines.push({ workOrderId: null, title: e.description.trim() || "Extra", description: "", exGstCents: e.amountCents, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: null });
+    lines.push({ workOrderId: null, title: e.description.trim() || "Extra", description: "", exGstCents: e.amountCents, rebateCents: null, accreditedPerson: null, breakdown: null });
   }
 
   if (!lines.length) problems.push("The quote has no lines.");
   const subtotalCents = lines.reduce((t, l) => t + l.exGstCents, 0);
   const rebatesCents = lines.reduce((t, l) => t + (l.rebateCents ?? 0), 0);
   const gstCents = round(subtotalCents * 0.1);
-  const totalCents = subtotalCents + gstCents;
-  if (subtotalCents < 0) problems.push("The total is below zero.");
+  const totalBeforeRebatesCents = subtotalCents + gstCents;
+  const totalCents = totalBeforeRebatesCents - rebatesCents;
+  if (totalCents < 0) problems.push("The total is below zero.");
   const depositCents = draft.depositCents && draft.depositCents > 0 ? draft.depositCents : null;
   if (depositCents && depositCents > totalCents) problems.push("The deposit is more than the total.");
 
-  return { lines, subtotalBeforeRebatesCents: subtotalCents + rebatesCents, rebatesCents, subtotalCents, gstCents, totalCents, depositCents, problems };
+  return { lines, subtotalCents, gstCents, totalBeforeRebatesCents, rebatesCents, totalCents, depositCents, problems };
 }
 
 const DEFAULT_TEXT: Record<string, string> = {

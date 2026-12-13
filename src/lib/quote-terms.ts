@@ -4,10 +4,10 @@
 // draft banner; he checks the terms himself before sending any quote with a VEU rebate.
 // Change the wording here and bump TERMS_VERSION; an issued quote keeps the version it was issued with.
 
-export const TERMS_VERSION = "2026-12-09";
+export const TERMS_VERSION = "2026-12-14";
 export const TERMS_REVIEWED = false;
 /** Who approved this version for sending before legal review, or null (then every PDF says "Draft terms"). */
-export const TERMS_APPROVED: string | null = "Blain Beetham, 9 Dec 2026 (not legally reviewed)";
+export const TERMS_APPROVED: string | null = "Blain Beetham, 9 Dec 2026; GST and VEU wording 14 Dec 2026 (not legally reviewed)";
 
 export const BUSINESS = {
   name: "HomeStar Upgrades",
@@ -25,17 +25,17 @@ export const QUOTE_ABOUT =
   "New minimum energy efficiency standards for Victorian rental properties start applying from March 2027. These works are designed to help this property meet the relevant standard before it applies.";
 
 export const VEU_NOTE =
-  "VEU discounts are provided under the Victorian Energy Upgrades program by the Accredited Person named on each line. They have already been taken off your price, so you don't need to claim anything. To receive them, you'll be asked to sign the Accredited Person's VEU assignment form, which lets them claim the energy certificates for that upgrade. See terms 6 to 8.";
+  "VEU discounts are provided under the Victorian Energy Upgrades program by the Accredited Person named on each line. They are taken off the total (including GST) shown above, so you don't need to claim anything. To receive them, you'll be asked to sign the Accredited Person's VEU assignment form, which lets them claim the energy certificates for that upgrade. See terms 6 to 8.";
 
 export function quoteTerms(t: TermsInput): { n: number; title: string; body: string }[] {
   const agent = t.agency ? `your managing agent, ${t.agency},` : "your managing agent";
   const clauses: [string, string][] = [
     ["About this quote", "This quote is for the works described on each line, at the property shown. It's based on our site visit and/or the property's energy assessment report. Anything not described on a line is excluded."],
-    ["Price", "Prices on each line are shown excluding GST. GST is added to the subtotal, and the total payable includes GST. The price is fixed for the work described, unless a variation is agreed under term 4."],
+    ["Price", "Prices on each line are shown excluding GST and before any VEU discount. GST is added to the total, any VEU discount is then taken off, and the total payable includes GST. The price is fixed for the work described, unless a variation is agreed under term 4."],
     ["Validity", `This quote is valid for ${t.validityDays} days from the date shown. After that, or if we issue a new version, this quote can no longer be accepted.`],
     ["Variations", "If conditions on site differ from what we could reasonably expect (for example concealed damage, carpentry needed before doors or windows can be sealed, asbestos, unsafe roof access, or an electrical supply that needs upgrading), we'll stop and tell you before doing any extra work, and give you a written variation to approve. We won't charge for extra work you haven't approved."],
     ["Who does the work", "HomeStar Upgrades is responsible for the works. We carry out draughtproofing and showerhead work ourselves and use qualified, licensed installers from our panel for insulation and heating/cooling. Products are installed to the manufacturer's instructions and the relevant Australian Standards."],
-    ["Government rebates (VEU)", "Where a VEU discount is shown, it's provided by the Accredited Person named on that line and is already deducted from your price. The discount is available because the upgrade is expected to meet the Victorian Energy Upgrades program rules for your property and the product installed."],
+    ["Government rebates (VEU)", "Where a VEU discount is shown, it's provided by the Accredited Person named on that line and is taken off the total payable. The discount is available because the upgrade is expected to meet the Victorian Energy Upgrades program rules for your property and the product installed."],
     ["What you need to do for the rebate", "You agree to sign the Accredited Person's VEU assignment form (and any other program form they need) when asked; to give accurate information about the property (for example ownership, existing heating, and whether the property is a residence); and to allow the Accredited Person, or the Essential Services Commission or its auditors, to contact you and inspect the installation if the program requires it."],
     ["If the rebate isn't approved", "The VEU discount depends on the Accredited Person's claim being approved under the program rules. Before works start, we and the Accredited Person check that the property and product are expected to qualify; if they don't, we'll tell you and you can cancel at no cost. If a VEU discount shown on this quote isn't approved after the works are done, you pay the difference, and we'll invoice it with the written reasons. You pay nothing extra if it wasn't approved because of an error by HomeStar Upgrades, our installer or the Accredited Person."],
     ["Access", "You authorise HomeStar Upgrades and its installers to arrange access through your property manager and tenant. We'll agree a time with the tenant and give notice as the Residential Tenancies Act requires."],

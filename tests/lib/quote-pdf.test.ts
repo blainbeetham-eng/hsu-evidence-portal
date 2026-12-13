@@ -10,10 +10,10 @@ const snapshot: QuoteSnapshot = {
   owner: { name: "Test Owner", email: "owner@example.com" },
   priced: {
     lines: [
-      { workOrderId: "recDP", title: "Draughtproofing", description: "Seals on doors and windows – “quoted” …", exGstCents: 105000, beforeRebateCents: null, rebateCents: null, accreditedPerson: null, breakdown: null },
-      { workOrderId: "recHC", title: "Heating/Cooling", description: "Split system", exGstCents: 300000, beforeRebateCents: 400000, rebateCents: 100000, accreditedPerson: { name: "Creditex Pty Ltd", abn: "76 105 513 040" }, breakdown: null },
+      { workOrderId: "recDP", title: "Draughtproofing", description: "Seals on doors and windows – “quoted” …", exGstCents: 105000, rebateCents: null, accreditedPerson: null, breakdown: null },
+      { workOrderId: "recHC", title: "Heating/Cooling", description: "Split system", exGstCents: 400000, rebateCents: 110000, accreditedPerson: { name: "Creditex Pty Ltd", abn: "76 105 513 040" }, breakdown: null },
     ],
-    subtotalBeforeRebatesCents: 505000, rebatesCents: 100000, subtotalCents: 405000, gstCents: 40500, totalCents: 445500, depositCents: 50000, problems: [],
+    subtotalCents: 505000, gstCents: 50500, totalBeforeRebatesCents: 555500, rebatesCents: 110000, totalCents: 445500, depositCents: 50000, problems: [],
   },
   termsVersion: "draft-2026-11-30", termsReviewed: false,
   terms: quoteTerms({ validityDays: 30, depositCents: 50000, depositDays: 7, agency: "Marshall White", hasRebate: true }),

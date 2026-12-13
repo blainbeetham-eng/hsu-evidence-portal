@@ -79,13 +79,22 @@ describe("showerheads and supplier work", () => {
     expect(priceQuote(quote([{ ...sec, count: 1 }]), { ...S, showerheadMarginPct: 20 }, {}).lines[0].exGstCents).toBe(16800);
   });
 
-  it("shows supplier work ex GST with the VEU discount and the Accredited Person", () => {
+  it("shows supplier work ex GST before the rebate, GST on that, then the VEU discount inc GST", () => {
     const q = priceQuote(
       quote([{ type: "supplier", workOrderId: "recHC", include: true, title: "Heating/Cooling", description: "Split system", activity: "Heating/Cooling" }]),
       S, { recHC: { clientPriceIncGst: 3300, veuDiscountIncGst: 1100, note: null } },
     );
-    expect(q.lines[0]).toMatchObject({ exGstCents: 300000, beforeRebateCents: 400000, rebateCents: 100000, accreditedPerson: S.accreditedPersons.heating_cooling });
-    expect(q).toMatchObject({ subtotalBeforeRebatesCents: 400000, rebatesCents: 100000, subtotalCents: 300000, gstCents: 30000, totalCents: 330000, problems: [] });
+    // $3,300 inc GST + $1,100 rebate = $4,400 before the rebate inc GST = $4,000 ex GST.
+    expect(q.lines[0]).toMatchObject({ exGstCents: 400000, rebateCents: 110000, accreditedPerson: S.accreditedPersons.heating_cooling });
+    expect(q).toMatchObject({ subtotalCents: 400000, gstCents: 40000, totalBeforeRebatesCents: 440000, rebatesCents: 110000, totalCents: 330000, problems: [] });
+  });
+
+  it("38 Koetong (Blain, 14 Dec 2026): GST on the full price, $5,130 rebate shown as is", () => {
+    const q = priceQuote(
+      quote([{ type: "supplier", workOrderId: "recHC", include: true, title: "Heating/Cooling", description: "Ducted", activity: "Heating/Cooling" }]),
+      S, { recHC: { clientPriceIncGst: 20489.88, veuDiscountIncGst: 5130, note: null } },
+    );
+    expect(q).toMatchObject({ subtotalCents: 2329080, gstCents: 232908, totalBeforeRebatesCents: 2561988, rebatesCents: 513000, totalCents: 2048988 });
   });
 
   it("matches the terms draft example: $5,050 before rebates, $4,455 inc GST", () => {
@@ -96,7 +105,8 @@ describe("showerheads and supplier work", () => {
       ]),
       S, { recHC: { clientPriceIncGst: 3300, veuDiscountIncGst: 1100, note: null }, recIN: { clientPriceIncGst: 1155, veuDiscountIncGst: null, note: null } },
     );
-    expect(q).toMatchObject({ subtotalBeforeRebatesCents: 505000, rebatesCents: 100000, subtotalCents: 405000, gstCents: 40500, totalCents: 445500 });
+    // Same total payable as before; GST is now shown on the full price and the rebate inc GST.
+    expect(q).toMatchObject({ subtotalCents: 505000, gstCents: 50500, totalBeforeRebatesCents: 555500, rebatesCents: 110000, totalCents: 445500 });
   });
 
   it("blocks issuing without an Airtable price, or a VEU discount without an Accredited Person", () => {
