@@ -4,7 +4,8 @@
   Business context: `HSU_Master_Reference.md` (same folder). Update the master reference as the last step of every phase.
 - Next.js 16 (App Router). Version-matched docs are in `node_modules/next/dist/docs/`. `middleware.ts` is `src/proxy.ts` in 16.
 - Airtable (base `appB1rWuqM3XsYHQz`) is the system of record. The portal reads only; it never writes Pipeline Status.
-- Never read, store or display supplier cost, margin, quoted amounts or Supplier quotes data. The only Airtable fields
+- Never read, store or display supplier cost, margin or quoted amounts. Supplier quotes is read only through
+  `QUOTE_TABLES.quoteOptions` (six owner-facing fields, 22 Dec 2026). The only Airtable fields
   the portal may read are in `src/lib/airtable/allowlist.ts`; `tests/sync/allowlist.test.ts` enforces it.
 - Access control lives in Postgres RLS (`supabase/migrations`). Pages read with the signed-in user's client
   (`createClient` in `src/lib/supabase/server.ts`); the secret-key client is only for the sync after authorisation.
@@ -22,6 +23,9 @@
   8 Dec 2026: the PDF copies Blain's manual Word quote (logo in `src/lib/quote-logo.ts`); each line has the general
   description plus this home's details (`specLines`); draughtproofing totals round to whole dollars; quote numbers are
   `HSU-<date v1 issued>-<street code>` (`quoteRef`; display only, the DB keys on number + version); Preview PDF saves nothing.
+  22 Dec 2026, quote options: on a "Quote separately" job priced from suppliers, each Submitted or Accepted supplier
+  quote is its own owner quote (group `wo:<WO>:<supplier quote>`, numbers `…-HC-A`, `-B`; table
+  `supplier_quote_options`, admin only). They stay open together; Owner accepted (`acceptQuote`) closes the rest.
   Run the whole test suite with `npx vitest run --no-file-parallelism` (parallel PGlite runs out of memory here).
 - No secrets in the repo. Values live in `.env.local` and Vercel env vars.
 - Keep it simple: Blain prefers the smallest change that solves the real problem.

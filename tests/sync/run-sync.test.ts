@@ -44,11 +44,19 @@ const AIRTABLE: Record<AnyTableKey, AirtableRecord[]> = {
       [QUOTE_TABLES.workOrderPrices.fields.quoteDescription]: "R5.0 batts",
     }),
   ],
+  quoteOptions: [
+    rec("recQ1", {
+      [QUOTE_TABLES.quoteOptions.fields.workOrder]: ["recW1"],
+      [QUOTE_TABLES.quoteOptions.fields.quoteNo]: "472",
+      [QUOTE_TABLES.quoteOptions.fields.status]: "Submitted",
+      [QUOTE_TABLES.quoteOptions.fields.clientPriceIncGst]: 7623,
+    }),
+  ],
 };
 
 function memoryStore(initial: Partial<Record<MirrorTable, Row[]>> = {}) {
   const tables = new Map<MirrorTable, Map<string, Row>>();
-  for (const t of ["agencies", "supplier_orgs", "contacts", "properties", "work_orders", "work_order_prices"] as MirrorTable[]) {
+  for (const t of ["agencies", "supplier_orgs", "contacts", "properties", "work_orders", "work_order_prices", "supplier_quote_options"] as MirrorTable[]) {
     tables.set(t, new Map((initial[t] ?? []).map((r) => [r.id, r])));
   }
   const runs: Record<number, unknown> = {};
@@ -91,6 +99,9 @@ describe("runSync", () => {
     await runSync({ trigger: "test", token: "x", store, fetchTable: fakeFetch() });
     expect(tables.get("work_order_prices")!.get("recW1")).toMatchObject({
       client_price_inc_gst: 3300, veu_discount_inc_gst: 1100, quote_description: "R5.0 batts", price_note: null,
+    });
+    expect(tables.get("supplier_quote_options")!.get("recQ1")).toMatchObject({
+      work_order_id: "recW1", quote_no: "472", status: "Submitted", client_price_inc_gst: 7623, veu_discount_inc_gst: null, description: null,
     });
     const wo = tables.get("work_orders")!.get("recW1")!;
     for (const k of Object.keys(wo)) expect(k).not.toMatch(/price|veu|quote|cost|margin/i);

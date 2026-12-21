@@ -32,6 +32,24 @@ export function mapWorkOrderPrices(r: AirtableRecord, syncedAt: string) {
   };
 }
 
+const O = QUOTE_TABLES.quoteOptions.fields;
+
+/** One supplier quote's owner-facing figures (admin-only table). Never the supplier's price or margin. */
+export function mapQuoteOption(r: AirtableRecord, syncedAt: string) {
+  const veu = numbers(r.fields[O.veuDiscountIncGst])[0] ?? 0;
+  return {
+    id: r.id,
+    work_order_id: links(r.fields[O.workOrder])[0] ?? null,
+    quote_no: text(r.fields[O.quoteNo]),
+    status: text(r.fields[O.status]),
+    client_price_inc_gst: numbers(r.fields[O.clientPriceIncGst])[0] ?? null,
+    veu_discount_inc_gst: veu > 0 ? veu : null,
+    description: text(r.fields[O.ownerWording]),
+    synced_at: syncedAt,
+    removed_at: null,
+  };
+}
+
 const F = {
   agencies: TABLES.agencies.fields,
   suppliers: TABLES.suppliers.fields,

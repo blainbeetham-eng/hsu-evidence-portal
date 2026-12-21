@@ -61,9 +61,9 @@ export const TABLES = {
 export type TableKey = keyof typeof TABLES;
 
 // Owner quotes (stage 1, 30 Nov 2026): the sell-side figures needed to quote insulation and
-// heating/cooling. What the owner pays, the VEU discount and Blain's own wording only; never
-// supplier cost, margin or the Supplier quotes table. Synced into work_order_prices, which only
-// admins can read (supabase/migrations/20261130000001_owner_quotes.sql). Kept out of TABLES so
+// heating/cooling. What the owner pays, the VEU discount and the owner's wording only; never
+// supplier cost or margin. Synced into work_order_prices and (22 Dec 2026, Blain's OK) one row per
+// supplier quote into supplier_quote_options, which only admins can read. Kept out of TABLES so
 // none of it can reach the mirror tables landlords and agencies will read.
 export const QUOTE_TABLES = {
   workOrderPrices: {
@@ -75,6 +75,17 @@ export const QUOTE_TABLES = {
       quoteSeparately: "fldjx417Z2ELIJuoT", // Work Orders: Quote separately (tickbox, 11 Dec 2026)
     },
   },
+  quoteOptions: {
+    tableId: "tbltrTGPVz11nE2Dg", // Supplier quotes: these six fields only
+    fields: {
+      workOrder: "fldghTsWNYe0Yb4AV", // Work Order (link)
+      quoteNo: "fldRuKgcbY6zG7tqA", // Supplier Quote No
+      status: "fld4r1WFaWMvofvoc", // Status
+      clientPriceIncGst: "flda8uerFvFaTkGjd", // Client Price (inc GST)
+      veuDiscountIncGst: "fldKOoPF2hUxDuEOa", // VEU Discount (inc GST)
+      ownerWording: "fldd0UcfNkJvvtj8J", // Owner Quote Wording
+    },
+  },
 } as const;
 
 export type QuoteTableKey = keyof typeof QUOTE_TABLES;
@@ -84,12 +95,22 @@ export function tableDef(key: AnyTableKey): { tableId: string; fields: Record<st
   return key in TABLES ? TABLES[key as TableKey] : QUOTE_TABLES[key as QuoteTableKey];
 }
 
-// Never requested. Listed so the tests can prove none of them is in TABLES.
+// Never requested through TABLES (the mirror landlords and agencies read). Supplier quotes is read only
+// through QUOTE_TABLES.quoteOptions. The tests enforce both.
 export const FORBIDDEN_TABLE_IDS = [
   "tbltrTGPVz11nE2Dg", // Supplier quotes (quoted amounts, margin %, client price ex/inc GST)
 ];
 
 export const FORBIDDEN_FIELD_IDS = [
+  "fldwh5mHjL05F15Fb", // Supplier quotes: Quoted amount (supplier's price)
+  "fldgAn19x4Kjwdwyq", // Supplier quotes: Margin %
+  "fldb8eSIuZesTGzsl", // Supplier quotes: Client Price (ex GST)
+  "fldLGL1XAtDpFWmxk", // Supplier quotes: Supplier (link)
+  "fldlBdPWJ5lWmLFZt", // Supplier quotes: Quote Line Items
+  "fldTJjQCizuy72IZ4", // Supplier quotes: Supplier Notes
+  "fld4etui6nBIUXpz6", // Supplier quotes: Inclusions, Exclusions & Warranty
+  "fldpMjp3xHWauWFxd", // Supplier quotes: Raw AI extraction
+  "fldkZ686xLqnWfcSn", // Supplier quotes: Attachments
   "fldFdbrFbXMqUDOvp", // Work Orders: Final Cost (Ex GST)
   "fldLnouX94JgdUkMf", // Work Orders: Subsidy Amount
   "fldw0Yq0RLea4qc6L", // Work Orders: Client Price (Inc GST): only via QUOTE_TABLES (admin only)

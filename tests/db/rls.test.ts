@@ -280,7 +280,7 @@ describe("work_order_facets (filter values)", () => {
 describe("schema", () => {
   // Owner quotes (30 Nov 2026) are the one exception: sell prices in four admin-only tables
   // (tests/db/owner-quotes.test.ts proves no one else can read them). Still no cost or margin anywhere.
-  const OWNER_QUOTE_TABLES = ["work_order_prices", "quote_settings", "quotes", "quote_events"];
+  const OWNER_QUOTE_TABLES = ["work_order_prices", "supplier_quote_options", "quote_settings", "quotes", "quote_events"];
 
   it("has no cost, margin, price, quote or subsidy columns outside the admin-only quote tables", async () => {
     const res = await db.query<{ col: string }>(`

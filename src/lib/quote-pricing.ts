@@ -5,7 +5,7 @@
 //   x (1 + margin). Hours 2; 3 if more than 3 doors OR more than 5 windows; 4 if both.
 // - Showerheads: a flat price each (margin included).
 // - Insulation, heating/cooling and anything else tendered: Client Price and VEU discount from
-//   Airtable, never recalculated here. Margin is in Airtable (on the price before the rebate).
+//   Airtable, never recalculated here. Margin is in Airtable (on the price before the rebate, less the rebate; 14 Dec 2026).
 // - Lines are shown ex GST and BEFORE any VEU rebate. GST is added once, to that full subtotal,
 //   and the VEU rebates are then taken off the GST-inclusive total as they are (inc GST), so the
 //   owner sees the real rebate figure (Blain, 14 Dec 2026). Same total as before, shown honestly.
@@ -228,6 +228,12 @@ const DEFAULT_TEXT: Record<string, string> = {
   draughtproofing: "Supply and fit weather seals to external doors and windows, door sweeps where needed, and sealing of unsealed wall vents (vents serving gas appliances are left open). Includes a check that doors and windows still open and close normally. Excludes repairs to damaged frames, doors or windows.",
   showerhead: "Supply and install 4-star WELS-rated showerhead(s), including removal and disposal of the old showerhead. Excludes plumbing repairs beyond the showerhead connection.",
 };
+
+/** Priced from a supplier's quote (insulation, heating/cooling…), not from HSU's own rate card. */
+export function isSupplierJob(activity: string | null): boolean {
+  const a = (activity ?? "").trim().toLowerCase();
+  return !a.startsWith("draught") && !a.startsWith("shower");
+}
 
 /** A first draft from the quote visit and Airtable. Blain edits it before issuing. */
 export function defaultDraft(

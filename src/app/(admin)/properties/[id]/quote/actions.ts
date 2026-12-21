@@ -7,7 +7,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { defaultDraft, parseDraft, priceQuote, type DraftQuote, type QuoteSettings } from "@/lib/quote-pricing";
 import { loadQuoteContext } from "./context";
 import { buildQuotePdf, jobCode, quoteRef, type QuoteSnapshot } from "@/lib/quote-pdf";
-import { MAIN_GROUP, missingJobs, quoteGroups, type GroupWorkOrder, type QuoteGroup } from "@/lib/quote-groups";
+import { MAIN_GROUP, groupInputs, jobOf, missingJobs, optionLetter, quoteGroups, type GroupWorkOrder, type QuoteGroup, type QuoteOption } from "@/lib/quote-groups";
 import { TERMS_APPROVED, TERMS_REVIEWED, TERMS_VERSION, VEU_NOTE, quoteTerms } from "@/lib/quote-terms";
 import type { ActionResult } from "../actions";
 
@@ -28,10 +28,10 @@ async function event(supabase: Supabase, quoteId: string, actor: string, name: s
 }
 
 /** This property's quote group, or null if the group doesn't exist (e.g. the tickbox changed since). */
-function findGroup(ctx: { workOrders: GroupWorkOrder[] }, groupKey: string): QuoteGroup | null {
-  return quoteGroups(ctx.workOrders).find((g) => g.key === groupKey) ?? null;
+function findGroup(ctx: { workOrders: GroupWorkOrder[]; options: QuoteOption[] }, groupKey: string): QuoteGroup | null {
+  return quoteGroups(ctx.workOrders, ctx.options).find((g) => g.key === groupKey) ?? null;
 }
-const NO_GROUP = "That quote's jobs have changed (Quote separately ticked or unticked in Airtable). Reload the page.";
+const NO_GROUP = "That quote's jobs have changed (Quote separately, or a supplier quote's status, changed in Airtable). Reload the page.";
 
 /** Save the group's draft (creating it, as a new version of the group's last quote if there is one). */
 async function writeDraft(supabase: Supabase, actor: string, propertyId: string, groupKey: string, draft: DraftQuote): Promise<ActionResult> {
@@ -72,7 +72,7 @@ export async function resetQuoteDraft(propertyId: string, groupKey: string): Pro
   if (!ctx?.settings) return { ok: false, message: "Property or quote settings not found." };
   const group = findGroup(ctx, groupKey);
   if (!group) return { ok: false, message: NO_GROUP };
-  const draft = defaultDraft(ctx.settings, group.workOrders, ctx.items, ctx.descriptions);
+  const draft = defaultDraft(ctx.settings, group.workOrders, ctx.items, groupInputs(group, ctx.prices, ctx.descriptions).descriptions);
   const r = await writeDraft(supabase, viewer.userId, propertyId, groupKey, draft);
   revalidatePath(`/properties/${propertyId}/quote`);
   return r.ok ? { ok: true, message: "Draft rebuilt from the quote visit and Airtable." } : r;
@@ -86,10 +86,10 @@ function melbourneDatePlus(days: number): string {
 
 type Ctx = NonNullable<Awaited<ReturnType<typeof loadQuoteContext>>>;
 
-function makeSnapshot(ctx: Ctx, settings: QuoteSettings, settingsId: number, number: number, version: number, ref: string, priced: ReturnType<typeof priceQuote>, issuedAt: string, validUntil: string): QuoteSnapshot {
+function makeSnapshot(ctx: Ctx, settings: QuoteSettings, settingsId: number, number: number, version: number, ref: string, letter: string | null, priced: ReturnType<typeof priceQuote>, issuedAt: string, validUntil: string): QuoteSnapshot {
   const hasRebate = priced.rebatesCents > 0;
   return {
-    number, version, ref,
+    number, version, ref, optionLetter: letter,
     issuedAt, issuedOn: formatDateTime(issuedAt), validUntil, validUntilText: formatDate(validUntil),
     property: { address: ctx.property.address, agency: ctx.agencyName },
     owner: ctx.owner,
@@ -113,17 +113,26 @@ export async function previewQuotePdf(propertyId: string, groupKey: string, inpu
   if (!group) return { ok: false, message: NO_GROUP };
   const draft = parseDraft(input);
   if (!belongs(draft, group.workOrders.map((w) => w.id))) return { ok: false, message: "That draft has an upgrade that isn't on this quote." };
-  const priced = priceQuote(draft, ctx.settings, ctx.prices);
+  const priced = priceQuote(draft, ctx.settings, groupInputs(group, ctx.prices, ctx.descriptions).prices);
   const problems = [...priced.problems, ...missingJobs(draft, group)];
+  const code = await codeFor(supabase, propertyId, group);
   const now = new Date().toISOString();
-  const snapshot = makeSnapshot(ctx, ctx.settings, ctx.settingsId, 0, 1, `${quoteRef(ctx.property.address, now, 1, codeFor(group))} PREVIEW`, priced, now, melbourneDatePlus(ctx.settings.validityDays));
+  const snapshot = makeSnapshot(ctx, ctx.settings, ctx.settingsId, 0, 1, `${quoteRef(ctx.property.address, now, 1, code.code)} PREVIEW`, code.letter, priced, now, melbourneDatePlus(ctx.settings.validityDays));
   const pdf = await buildQuotePdf(snapshot);
   return { ok: true, message: problems.length ? "Preview opened. It can't be issued until the problems listed are fixed." : "Preview opened in a new tab. Nothing saved.", pdfBase64: Buffer.from(pdf).toString("base64") };
 }
 
-/** A separately quoted job's code for the quote number (HC, INS…); none for the main quote. */
-function codeFor(group: QuoteGroup): string | null {
-  return group.key === MAIN_GROUP ? null : jobCode(group.workOrders[0]?.activity_type ?? null);
+/** A separately quoted job's code for the quote number (HC, INS…, or HC-A for an option); none for the main quote. */
+async function codeFor(supabase: Supabase, propertyId: string, group: QuoteGroup): Promise<{ code: string | null; letter: string | null }> {
+  if (group.key === MAIN_GROUP) return { code: null, letter: null };
+  const job = jobCode(group.workOrders[0]?.activity_type ?? null);
+  if (!group.option) return { code: job, letter: null };
+  const { data, error } = await supabase.from("quotes").select("quote_group, snapshot").eq("property_id", propertyId).neq("status", "draft");
+  if (error) throw new Error(`Couldn't read this job's quotes: ${error.message}`);
+  const letter = optionLetter(group.key, (data ?? []).map((q) => ({
+    quote_group: q.quote_group as string, letter: (q.snapshot as QuoteSnapshot | null)?.optionLetter ?? null,
+  })));
+  return { code: `${job}-${letter}`, letter };
 }
 
 export async function issueQuote(propertyId: string, groupKey: string, input: unknown): Promise<ActionResult> {
@@ -139,18 +148,19 @@ export async function issueQuote(propertyId: string, groupKey: string, input: un
   if (!q) return { ok: false, message: "No draft to issue." };
 
   const draft = parseDraft(q.draft);
-  const priced = priceQuote(draft, ctx.settings, ctx.prices);
+  const priced = priceQuote(draft, ctx.settings, groupInputs(group, ctx.prices, ctx.descriptions).prices);
   const problems = [...priced.problems, ...missingJobs(draft, group)];
   if (problems.length) return { ok: false, message: `Not issued. Fix first: ${problems.join(" ")}` };
 
+  const code = await codeFor(supabase, propertyId, group);
   const issuedAt = new Date().toISOString();
   const validUntil = melbourneDatePlus(ctx.settings.validityDays);
   // The number's date is when version 1 was issued, so every version of a quote shares it.
   const { data: first } = q.version > 1
     ? await supabase.from("quotes").select("issued_at, created_at").eq("number", q.number).eq("version", 1).maybeSingle()
     : { data: null };
-  const ref = quoteRef(ctx.property.address, first?.issued_at ?? first?.created_at ?? issuedAt, q.version, codeFor(group));
-  const snapshot = makeSnapshot(ctx, ctx.settings, ctx.settingsId, q.number, q.version, ref, priced, issuedAt, validUntil);
+  const ref = quoteRef(ctx.property.address, first?.issued_at ?? first?.created_at ?? issuedAt, q.version, code.code);
+  const snapshot = makeSnapshot(ctx, ctx.settings, ctx.settingsId, q.number, q.version, ref, code.letter, priced, issuedAt, validUntil);
 
   const pdf = await buildQuotePdf(snapshot);
   const path = `quotes/${propertyId}/${snapshot.ref.replace(/\s+/g, "-")}-${Date.now()}.pdf`;
@@ -184,6 +194,39 @@ export async function withdrawQuote(propertyId: string, quoteId: string): Promis
   await event(supabase, quoteId, viewer.userId, "withdrawn");
   revalidatePath(`/properties/${propertyId}/quote`);
   return { ok: true, message: "Quote withdrawn." };
+}
+
+/**
+ * The owner accepted this quote (Blain records it; nothing is written to Airtable or sent). Any other
+ * quote still open for the same job is closed, so only one option can ever be accepted.
+ */
+export async function acceptQuote(propertyId: string, quoteId: string): Promise<ActionResult> {
+  const viewer = await requireAdmin();
+  const supabase = await createClient();
+  const { data: q } = await supabase.from("quotes").select("id, property_id, status, quote_group, snapshot").eq("id", quoteId).maybeSingle();
+  if (!q || q.property_id !== propertyId) return { ok: false, message: "Quote not found." };
+  if (q.status !== "issued") return { ok: false, message: "Only an issued quote can be accepted." };
+  const at = new Date().toISOString();
+  const { data: done, error } = await supabase.from("quotes").update({ status: "accepted", closed_at: at }).eq("id", quoteId).eq("status", "issued").select("id");
+  if (error || !done?.length) return { ok: false, message: error?.message ?? "This quote has changed. Reload the page." };
+  await event(supabase, quoteId, viewer.userId, "accepted");
+
+  const job = jobOf(q.quote_group as string);
+  let closed = 0;
+  const failed: string[] = [];
+  if (job) {
+    const { data: open, error: openErr } = await supabase.from("quotes").select("id, quote_group, snapshot").eq("property_id", propertyId).eq("status", "issued");
+    if (openErr) failed.push("the job's other quotes");
+    for (const o of (open ?? []).filter((x) => jobOf(x.quote_group as string) === job)) {
+      const { error: e } = await supabase.from("quotes").update({ status: "withdrawn", closed_at: at }).eq("id", o.id);
+      if (e) { failed.push((o.snapshot as QuoteSnapshot).ref); continue; }
+      closed++;
+      await event(supabase, o.id, viewer.userId, "withdrawn", { reason: "another option was accepted", accepted: quoteId });
+    }
+  }
+  revalidatePath(`/properties/${propertyId}/quote`);
+  if (failed.length) return { ok: false, message: `Accepted, but couldn't close ${failed.join(", ")}. Withdraw it by hand.` };
+  return { ok: true, message: `${(q.snapshot as QuoteSnapshot).ref} accepted.${closed ? ` ${closed} other quote${closed === 1 ? "" : "s"} for this job closed.` : ""} Now update Airtable.` };
 }
 
 /**

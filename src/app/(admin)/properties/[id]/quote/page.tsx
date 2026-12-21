@@ -10,8 +10,8 @@ import type { QuoteSnapshot } from "@/lib/quote-pdf";
 import { syncNow } from "../../../actions";
 import { SyncButton } from "../../../sync-button";
 import { loadQuoteContext } from "./context";
-import { quoteGroups } from "@/lib/quote-groups";
-import { CopyLinkButton, QuoteBuilder, WithdrawButton } from "./builder";
+import { groupInputs, jobOf, quoteGroups } from "@/lib/quote-groups";
+import { AcceptButton, CopyLinkButton, QuoteBuilder, WithdrawButton } from "./builder";
 
 export const metadata = { title: "Quote — HomeStar Evidence Portal" };
 
@@ -28,7 +28,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   if (!ctx) notFound();
 
   // One quote for all jobs, plus one per job with "Quote separately" ticked in Airtable (11 Dec 2026).
-  const groups = quoteGroups(ctx.workOrders);
+  const groups = quoteGroups(ctx.workOrders, ctx.options);
+  // Each supplier quote on a separately quoted job is its own option (22 Dec 2026).
   const group = groups.find((g) => g.key === groupParam) ?? groups[0] ?? null;
   const groupLabel = new Map(groups.map((g) => [g.key, g.label]));
 
@@ -42,6 +43,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   // With no draft, start from the group's latest issued quote (a revision), not the defaults: otherwise the
   // builder's totals look like a different quote from the PDF you just issued (Blain, 10 Dec 2026).
   const base = !draftRow ? inGroup.find((q) => q.status !== "draft" && q.draft) : undefined;
+  const inputs = group ? groupInputs(group, ctx.prices, ctx.descriptions) : null;
+  const job = group ? jobOf(group.key) : null;
+  const acceptedRef = job ? (quotes.find((q) => q.status === "accepted" && jobOf(q.quote_group as string) === job)?.snapshot as { ref?: string } | null | undefined)?.ref : null;
   const baseRef = (base?.snapshot as { ref?: string } | null)?.ref ?? null;
 
   const paths = issued.flatMap((q) => (q.pdf_path ? [q.pdf_path as string] : []));
@@ -80,7 +84,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
             <dt>Airtable prices</dt>
             <dd>
               Last synced {formatDateTime(lastSync?.finished_at)}{lastSync?.status === "failed" && <span className="error"> (failed)</span>}.{" "}
-              <span className="muted">Insulation and heating/cooling come from the accepted supplier quote in Airtable. Change them there, then sync.</span>
+              <span className="muted">Insulation and heating/cooling come from the supplier quotes in Airtable: the accepted one, or one option per Submitted or Accepted quote when the job is quoted separately. Change them there, then sync.</span>
             </dd>
             <dt>Rate card</dt><dd><Link href="/quotes/settings">Quote settings</Link></dd>
           </dl>
@@ -93,7 +97,11 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                 : <Link key={g.key} href={`/properties/${id}/quote?group=${encodeURIComponent(g.key)}`}>{g.label}</Link>)}
             </nav>
           )}
-          {group && group.key !== "main" && (
+          {group?.option && (
+            <p className="muted small">Each supplier quote for this job is its own option, with its own number. Options stay open together until you click Owner accepted on one, which closes the others.</p>
+          )}
+          {acceptedRef && <p className="banner warn small">The owner has accepted {acceptedRef} for this job. In Airtable, set that supplier quote to Accepted (any other back to Submitted) and move the Work Order to Client Quote Accepted.</p>}
+          {group && group.key !== "main" && !group.option && (
             <p className="muted small">This job has &ldquo;Quote separately&rdquo; ticked in Airtable, so it has its own quote and number. It doesn&rsquo;t replace, and isn&rsquo;t replaced by, the property&rsquo;s other quote.</p>
           )}
           {!group && <p className="muted">This property has no work orders to quote.</p>}
@@ -109,11 +117,11 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
             group={group}
             initial={draftRow ? parseDraft(fillFromVisit(draftRow.draft, ctx.items))
               : base ? parseDraft(fillFromVisit(base.draft, ctx.items))
-              : defaultDraft(ctx.settings, group.workOrders, ctx.items, ctx.descriptions)}
+              : defaultDraft(ctx.settings, group.workOrders, ctx.items, inputs!.descriptions)}
             saved={!!draftRow || !!base}
             savedAt={draftRow ? formatDateTime(draftRow.updated_at) : null}
             settings={ctx.settings}
-            prices={ctx.prices}
+            prices={inputs!.prices}
             openings={openings}
           />}
         </>
@@ -136,6 +144,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                   <td>{money(snap.priced.totalCents)}</td>
                   <td className="row">
                     {q.pdf_path && pdfUrl.get(q.pdf_path) && <a href={pdfUrl.get(q.pdf_path)} target="_blank" rel="noreferrer">PDF</a>}
+                    {q.status === "issued" && <AcceptButton propertyId={id} quoteId={q.id} quoteName={snap.ref} />}
                     {q.status === "issued" && <CopyLinkButton propertyId={id} quoteId={q.id} />}
                     {q.status === "issued" && <WithdrawButton propertyId={id} quoteId={q.id} />}
                   </td>

@@ -11,7 +11,9 @@ import { QUOTE_LOGO_PNG_BASE64 } from "./quote-logo";
 export type QuoteSnapshot = {
   number: number;
   version: number;
-  ref: string; // e.g. Q-0012 v2
+  ref: string; // e.g. HSU-20261222-KOET-HC-B v2
+  /** A, B… when the quote is one of a job's options (22 Dec 2026). */
+  optionLetter?: string | null;
   issuedAt: string; // ISO
   issuedOn: string; // formatted, Melbourne
   validUntil: string; // YYYY-MM-DD

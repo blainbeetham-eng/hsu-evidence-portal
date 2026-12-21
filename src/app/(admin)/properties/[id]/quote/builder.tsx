@@ -3,7 +3,7 @@ import { useMemo, useState, useTransition } from "react";
 import { GAS_CHECK_DEFAULT_CENTS, money, priceQuote, showerMargin, suggestedHours, type DraftQuote, type DraftSection, type QuoteSettings, type SupplierPrice } from "@/lib/quote-pricing";
 import type { ActionResult } from "../actions";
 import { missingJobs, type QuoteGroup } from "@/lib/quote-groups";
-import { issueQuote, previewQuotePdf, quoteLink, resetQuoteDraft, saveQuoteDraft, withdrawQuote } from "./actions";
+import { acceptQuote, issueQuote, previewQuotePdf, quoteLink, resetQuoteDraft, saveQuoteDraft, withdrawQuote } from "./actions";
 
 // Owner quote builder (stage 1). The preview uses the same pricing code as Issue.
 
@@ -238,6 +238,18 @@ export function WithdrawButton({ propertyId, quoteId }: { propertyId: string; qu
   return (
     <>
       <button className="secondary" disabled={pending} onClick={() => { if (confirm("Withdraw this quote? It can no longer be accepted.")) start(async () => setResult(await withdrawQuote(propertyId, quoteId))); }}>Withdraw</button>
+      <Result r={result} />
+    </>
+  );
+}
+
+/** Records that the owner chose this quote, and closes the job's other options. */
+export function AcceptButton({ propertyId, quoteId, quoteName }: { propertyId: string; quoteId: string; quoteName: string }) {
+  const [pending, start] = useTransition();
+  const [result, setResult] = useState<ActionResult | null>(null);
+  return (
+    <>
+      <button disabled={pending} onClick={() => { if (confirm(`Has the owner accepted ${quoteName}? Any other open quotes for the same job will be closed. This can't be undone.`)) start(async () => setResult(await acceptQuote(propertyId, quoteId))); }}>Owner accepted</button>
       <Result r={result} />
     </>
   );

@@ -1,6 +1,7 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import type { QuoteSettings, SupplierPrice } from "@/lib/quote-pricing";
+import type { QuoteOption } from "@/lib/quote-groups";
 
 // Everything the quote builder needs for one property, read with the admin's own session (RLS).
 
@@ -16,11 +17,17 @@ export async function loadQuoteContext(supabase: Supabase, propertyId: string) {
   ]);
   const rawWorkOrders = wos ?? [];
   const ids = rawWorkOrders.map((w) => w.id);
-  const [{ data: priceRows }, { data: itemRows }, { data: owner }] = await Promise.all([
+  const [{ data: priceRows }, { data: itemRows }, { data: owner }, { data: optionRows }] = await Promise.all([
     ids.length ? supabase.from("work_order_prices").select("*").in("id", ids) : Promise.resolve({ data: [] }),
     ids.length ? supabase.from("job_items").select("id, work_order_id, kind, label, details, removed_at").in("work_order_id", ids).is("removed_at", null).order("created_at") : Promise.resolve({ data: [] }),
     p.current_landlord_ids[0] ? supabase.from("contacts").select("name, email").eq("id", p.current_landlord_ids[0]).maybeSingle() : Promise.resolve({ data: null }),
+    ids.length ? supabase.from("supplier_quote_options").select("*").in("work_order_id", ids).is("removed_at", null) : Promise.resolve({ data: [] }),
   ]);
+  const options: QuoteOption[] = (optionRows ?? []).map((o) => ({
+    id: o.id, workOrderId: o.work_order_id, quoteNo: o.quote_no, status: o.status, description: o.description,
+    clientPriceIncGst: o.client_price_inc_gst === null ? null : Number(o.client_price_inc_gst),
+    veuDiscountIncGst: o.veu_discount_inc_gst === null ? null : Number(o.veu_discount_inc_gst),
+  }));
   const prices: Record<string, SupplierPrice> = {};
   const descriptions: Record<string, string | null> = {};
   for (const r of priceRows ?? []) {
@@ -41,6 +48,7 @@ export async function loadQuoteContext(supabase: Supabase, propertyId: string) {
     agencyName: (agency?.name as string | undefined) ?? null,
     owner: owner ? { name: owner.name as string | null, email: owner.email as string | null } : null,
     workOrders,
+    options,
     items,
     prices,
     descriptions,

@@ -7,12 +7,21 @@ const QUOTE_ALLOWED = ["fldw0Yq0RLea4qc6L", "fldE7wKYrUvxvlp6p", "fldaPCmFVSCSKD
 
 describe("owner-quote allowlist", () => {
   it("is exactly Client Price (Inc GST), VEU Discount (Inc GST), Quote Description and Quote separately on Work Orders", () => {
-    expect(Object.keys(QUOTE_TABLES)).toEqual(["workOrderPrices"]);
+    expect(Object.keys(QUOTE_TABLES)).toEqual(["workOrderPrices", "quoteOptions"]);
     expect(QUOTE_TABLES.workOrderPrices.tableId).toBe(TABLES.workOrders.tableId);
     expect(fieldIds("workOrderPrices").sort()).toEqual([...QUOTE_ALLOWED].sort());
   });
 
-  it("never reaches supplier cost, margin or the Supplier quotes table", () => {
+  it("reads exactly six owner-facing fields of Supplier quotes, never the supplier's price or margin (22 Dec 2026)", () => {
+    expect(QUOTE_TABLES.quoteOptions.tableId).toBe("tbltrTGPVz11nE2Dg");
+    expect(fieldIds("quoteOptions").sort()).toEqual([
+      "fldghTsWNYe0Yb4AV", "fldRuKgcbY6zG7tqA", "fld4r1WFaWMvofvoc", "flda8uerFvFaTkGjd", "fldKOoPF2hUxDuEOa", "fldd0UcfNkJvvtj8J",
+    ].sort());
+    for (const id of fieldIds("quoteOptions")) expect(FORBIDDEN_FIELD_IDS).not.toContain(id);
+    for (const id of ["fldwh5mHjL05F15Fb", "fldgAn19x4Kjwdwyq", "fldb8eSIuZesTGzsl"]) expect(FORBIDDEN_FIELD_IDS).toContain(id);
+  });
+
+  it("Work Order prices never reach supplier cost, margin or the Supplier quotes table", () => {
     expect(FORBIDDEN_TABLE_IDS).not.toContain(QUOTE_TABLES.workOrderPrices.tableId);
     const stillForbidden = FORBIDDEN_FIELD_IDS.filter((f) => !QUOTE_ALLOWED.includes(f));
     for (const id of fieldIds("workOrderPrices")) expect(stillForbidden).not.toContain(id);

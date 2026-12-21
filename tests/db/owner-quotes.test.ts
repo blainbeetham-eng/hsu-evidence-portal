@@ -20,6 +20,7 @@ const SEED = `
   insert into public.properties (id, address, agency_id, current_landlord_ids) values ('recP1', '1 One St', 'recA1', '{recC1}');
   insert into public.work_orders (id, property_id, activity_type) values ('recW1', 'recP1', 'Insulation');
   insert into public.work_order_prices (id, client_price_inc_gst, veu_discount_inc_gst) values ('recW1', 3300, 1100);
+  insert into public.supplier_quote_options (id, work_order_id, status, client_price_inc_gst) values ('recO1', 'recW1', 'Submitted', 7623);
   insert into public.profiles (id, role, agency_id, contact_id, supplier_org_id) values
     ('${U.admin}', 'admin', null, null, null),
     ('${U.agency1}', 'agency_user', 'recA1', null, null),
@@ -40,7 +41,7 @@ beforeAll(async () => {
 
 const aal2 = (sub: string): Claims => ({ sub, aal: "aal2" });
 const aal1 = (sub: string): Claims => ({ sub, aal: "aal1" });
-const TABLES = ["work_order_prices", "quote_settings", "quotes", "quote_events"];
+const TABLES = ["supplier_quote_options", "work_order_prices", "quote_settings", "quotes", "quote_events"];
 
 describe("owner quotes: access", () => {
   it("admin with MFA reads prices, settings, quotes and events", async () => {
@@ -67,6 +68,9 @@ describe("owner quotes: access", () => {
   it("only the sync (not a signed-in user) writes prices", async () => {
     await as(db, aal2(U.admin), async (tx) => {
       await expect(tx.exec("update public.work_order_prices set client_price_inc_gst = 1")).rejects.toThrow(/permission denied/);
+    });
+    await as(db, aal2(U.admin), async (tx) => {
+      await expect(tx.exec("update public.supplier_quote_options set client_price_inc_gst = 1")).rejects.toThrow(/permission denied/);
     });
   });
 
@@ -114,6 +118,13 @@ describe("owner quotes: issued quotes are frozen", () => {
     await as(db, aal2(U.admin), async (tx) => {
       await tx.exec(insert("wo:recW1AAAAAAAAAAAA")); // alongside the main draft Q2
       await expect(tx.exec(insert("wo:recW1AAAAAAAAAAAA"))).rejects.toThrow(/duplicate key/);
+    });
+    await as(db, aal2(U.admin), async (tx) => {
+      await tx.exec(insert("wo:recW1AAAAAAAAAAAA:recO1AAAAAAAAAAAA")); // two options for one job, drafted together
+      await tx.exec(insert("wo:recW1AAAAAAAAAAAA:recO2AAAAAAAAAAAA"));
+    });
+    await as(db, aal2(U.admin), async (tx) => {
+      await expect(tx.exec(insert("wo:recW1AAAAAAAAAAAA:bad"))).rejects.toThrow(/check constraint/);
     });
     await as(db, aal2(U.admin), async (tx) => {
       await expect(tx.exec(insert("other"))).rejects.toThrow(/check constraint/);
